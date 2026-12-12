@@ -1,0 +1,33 @@
+{
+  "name": "arca-monotributo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "App del estudio para monotributistas: facturación ARCA, control de categoría y conciliación con Mercado Pago",
+  "scripts": {
+    "arca:csr": "bash scripts/arca-generar-csr.sh",
+    "arca:probar": "tsx scripts/arca-probar.ts",
+    "arca:padron": "tsx scripts/arca-padron.ts",
+    "mp:explorar": "tsx scripts/mp-explorar.ts",
+    "mp:reporte": "tsx scripts/mp-reporte.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Carlos-Moyano/ARCA.git"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "fast-xml-parser": "^5.12.1",
+    "node-forge": "^1.4.4",
+    "undici": "^8.14.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/node-forge": "^1.3.14",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

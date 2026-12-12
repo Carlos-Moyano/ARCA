@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+# Certificados, claves, tickets de acceso y datos exportados: nunca al repositorio
+.secrets/
+*.key
+*.pem
+*.crt
+*.csr

@@ -196,14 +196,14 @@ El objetivo es **despejar los riesgos técnicos antes de construir nada grande**
 - App con la marca del estudio para clientes: la web ya puede llevar tu marca; una app propia en las tiendas, más adelante.
 - Responsables inscriptos (facturas A/B).
 
-## 9. Decisiones pendientes
+## 9. Decisiones
 
-| # | Decisión | Recomendación |
+| # | Decisión | Estado |
 |---|---|---|
-| 1 | Stack | TypeScript (Next.js + PostgreSQL) |
-| 2 | Hosting | Servicio administrado con base incluida |
-| 3 | CUIT que recibe las delegaciones | El del estudio, si factura como tal; si no, el tuyo |
-| 4 | Facturar bruto o neto de comisiones de Mercado Pago | Bruto |
-| 5 | Hora del cierre diario | 23:00, con confirmaciones hasta el mediodía siguiente |
-| 6 | Canal de avisos | Mail en el piloto; WhatsApp después |
-| 7 | Clientes piloto | 2 o 3 con Mercado Pago y movimiento diario |
+| 1 | Stack | **Decidido:** TypeScript (Next.js + PostgreSQL) |
+| 2 | Hosting | Pendiente (recomendación: servicio administrado con base incluida) |
+| 3 | CUIT que recibe las delegaciones | **Decidido:** el CUIT de Carlos |
+| 4 | Facturar bruto o neto de comisiones de Mercado Pago | **Decidido:** bruto |
+| 5 | Hora del cierre diario | Pendiente (recomendación: 23:00, con confirmaciones hasta el mediodía siguiente) |
+| 6 | Canal de avisos | Pendiente (recomendación: mail en el piloto; WhatsApp después) |
+| 7 | Clientes piloto | Hay al menos un cliente de prueba disponible |
