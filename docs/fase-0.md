@@ -81,3 +81,16 @@ Conclusiones:
 - **Transferencias propias desde el banco:** se detectan porque el CUIT del remitente (`payer.identification.number`) es el CUIT del propio cliente. En esta cuenta, las 25 transferencias bancarias vienen de un mismo CUIT. → Regla por defecto: "remitente = CUIT del cliente ⇒ no venta".
 - **Importes:** vienen separados el bruto (`transaction_amount`), el neto y las comisiones (`fee_details`).
 - **Pendiente:** esta cuenta no tiene cobros con QR, Point ni link de pago entrantes. Hay que verlos en la cuenta de un cliente que venda (Fase 1, con OAuth).
+
+### ARCA — homologación (12/12/2026)
+
+- **Certificado:** alias `camoytaxes`, CUIT 20398616708, vence el 11/12/2028. Las autorizaciones de servicio en WSASS deben hacerse **con el mismo alias del certificado** (si no, ARCA responde "Computador no autorizado a acceder al servicio").
+- **Ticket de acceso (WSAA):** OK.
+- **Facturación (WSFEv1):** OK. Se emitió la **Factura C 0001-00000001** de $100 a consumidor final: aprobada, CAE 86501159197087 (vence 22/12/2026). La consulta posterior devuelve los mismos datos.
+- **Condiciones de IVA del receptor** para clase C: el listado incluye 1, 4, 5, 6, 7, 8, 9, 10, 13, 15 y 16.
+- **Puntos de venta:** homologación no lista ninguno, pero acepta emitir en el 1. En producción cada cliente tiene que crear uno "RECE para aplicativo y web services".
+- **Padrón (constancia de inscripción):** la autenticación funciona, pero en homologación el padrón solo tiene personas de prueba: un CUIT real responde "No existe persona con ese Id". Se valida en producción.
+
+### Conclusión de la Fase 0
+
+Los dos riesgos técnicos quedaron despejados: podemos emitir facturas C en ARCA con el certificado propio y Mercado Pago permite distinguir movimientos entrantes, salientes e internos, con bruto, comisiones y CUIT del remitente. Pendiente para el arranque de la Fase 1: certificado de producción, delegación de un cliente real, padrón en producción y cobros con QR/Point en la cuenta de un cliente.
