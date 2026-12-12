@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import type { Db } from './db/index.js';
-import { clientes, comprobantes } from './db/schema.js';
-import { validarCuit } from './cuit.js';
-import { registrar } from './auditoria.js';
-import { TIPO_CBTE } from './arca/wsfe.js';
-import type { ServicioFacturacion } from './facturacion/emision.js';
-import type { FilaMisComprobantes } from './facturacion/mis-comprobantes.js';
+import type { Db } from './db/index';
+import { clientes, comprobantes } from './db/schema';
+import { validarCuit } from './cuit';
+import { registrar } from './auditoria';
+import { TIPO_CBTE } from './arca/wsfe';
+import type { ServicioFacturacion } from './facturacion/emision';
+import type { FilaMisComprobantes } from './facturacion/mis-comprobantes';
 
 const opcional = z.string().trim().max(300).optional().transform((v) => v || null);
 
@@ -65,7 +65,11 @@ export async function verificarDelegacion(db: Db, wsfe: ServicioFacturacion & { 
   try {
     const ptos = (await wsfe.puntosDeVenta(c.cuit)).filter((p) => !p.bloqueado && !p.fechaBaja);
     if (!puntoVenta && ptos.length === 1) puntoVenta = ptos[0]!.numero;
-    if (!ptos.length) {
+    if (!ptos.length && puntoVenta) {
+      // Homologación no lista puntos de venta: probamos directamente el configurado.
+      const ultimo = await wsfe.ultimoAutorizado(c.cuit, puntoVenta, TIPO_CBTE.facturaC);
+      detalle = `Delegación OK. Punto de venta ${puntoVenta}, última Factura C: ${ultimo}.`;
+    } else if (!ptos.length) {
       estado = 'error';
       detalle = 'La delegación funciona, pero no hay punto de venta para web services. El cliente tiene que crear uno "RECE para aplicativo y web services".';
     } else if (!puntoVenta) {

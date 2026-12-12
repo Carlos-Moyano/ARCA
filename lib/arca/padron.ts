@@ -1,7 +1,7 @@
-import { ENDPOINTS, SERVICIOS, type ConfigArca } from './config.js';
-import { postSoap } from '../http.js';
-import { obtenerTicket } from './wsaa.js';
-import { cuerpoSoap, esc } from './xml.js';
+import { ENDPOINTS, SERVICIOS, type ConfigArca } from './config';
+import { postSoap } from '../http';
+import { obtenerTicket } from './wsaa';
+import { cuerpoSoap, esc } from './xml';
 
 export interface DatosContribuyente {
   cuit: string;

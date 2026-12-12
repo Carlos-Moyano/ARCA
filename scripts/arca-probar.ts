@@ -8,10 +8,10 @@
  * En homologación los comprobantes no tienen validez fiscal.
  */
 import 'dotenv/config';
-import { configDesdeEntorno } from '../lib/arca/config.js';
-import { obtenerTicket } from '../lib/arca/wsaa.js';
-import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, Wsfe } from '../lib/arca/wsfe.js';
-import { ErrorArca } from '../lib/arca/xml.js';
+import { configDesdeEntorno } from '../lib/arca/config';
+import { obtenerTicket } from '../lib/arca/wsaa';
+import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, Wsfe } from '../lib/arca/wsfe';
+import { ErrorArca } from '../lib/arca/xml';
 
 const args = process.argv.slice(2);
 const opcion = (nombre: string) => {

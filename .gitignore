@@ -8,3 +8,7 @@ node_modules/
 *.pem
 *.crt
 *.csr
+.data/
+.next/
+next-env.d.ts
+tsconfig.tsbuildinfo

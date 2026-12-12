@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
-import type { Db } from '../db/index.js';
-import { ticketsArca } from '../db/schema.js';
-import { configDesdeEntorno, type AlmacenTickets, type ConfigArca } from './config.js';
-import { Wsfe } from './wsfe.js';
+import type { Db } from '../db/index';
+import { configuracion, ticketsArca } from '../db/schema';
+import { CLAVE_CONFIG_CERTIFICADO, clavePrivadaPem, type CertificadoGuardado } from './certificado';
+import { configDesdeEntorno, type AlmacenTickets, type ConfigArca } from './config';
+import { Wsfe } from './wsfe';
 
 /** Guarda los tickets del WSAA en la base (el disco del hosting se borra en cada reinicio). */
 export function almacenEnBase(db: Db): AlmacenTickets {
@@ -24,8 +25,26 @@ export function almacenEnBase(db: Db): AlmacenTickets {
   };
 }
 
-/** Configuración de ARCA de la app, o null si todavía no se cargó el certificado. */
-export function configArca(db: Db): ConfigArca | null {
+export async function certificadoGuardado(db: Db): Promise<CertificadoGuardado | null> {
+  const [fila] = await db.select().from(configuracion).where(eq(configuracion.clave, CLAVE_CONFIG_CERTIFICADO));
+  return (fila?.valor as CertificadoGuardado | undefined) ?? null;
+}
+
+/**
+ * Configuración de ARCA de la app, o null si todavía no hay certificado.
+ * Primero usa el certificado generado desde la app (Configuración); si no hay, las variables de entorno.
+ */
+export async function configArca(db: Db): Promise<ConfigArca | null> {
+  const guardado = await certificadoGuardado(db);
+  if (guardado?.certificadoPem && process.env.APP_SECRET) {
+    return {
+      ambiente: guardado.ambiente,
+      cuitRepresentante: guardado.cuit,
+      certificadoPem: guardado.certificadoPem,
+      clavePrivadaPem: clavePrivadaPem(guardado, process.env.APP_SECRET),
+      tickets: almacenEnBase(db),
+    };
+  }
   try {
     return configDesdeEntorno(process.env, almacenEnBase(db));
   } catch {
@@ -33,7 +52,7 @@ export function configArca(db: Db): ConfigArca | null {
   }
 }
 
-export function wsfeDeLaApp(db: Db): Wsfe | null {
-  const c = configArca(db);
+export async function wsfeDeLaApp(db: Db): Promise<Wsfe | null> {
+  const c = await configArca(db);
   return c ? new Wsfe(c) : null;
 }

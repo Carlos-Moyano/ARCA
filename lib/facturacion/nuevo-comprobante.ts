@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import type { Db } from '../db/index.js';
-import { clientes, comprobantes, configuracion } from '../db/schema.js';
-import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe.js';
-import { registrar } from '../auditoria.js';
-import { validarCuit } from '../cuit.js';
+import type { Db } from '../db/index';
+import { clientes, comprobantes, configuracion } from '../db/schema';
+import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe';
+import { registrar } from '../auditoria';
+import { validarCuit } from '../cuit';
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
 

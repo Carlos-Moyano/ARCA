@@ -1,8 +1,8 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { and, eq, gt } from 'drizzle-orm';
-import type { Db } from './db/index.js';
-import { sesiones, usuarios, type Usuario } from './db/schema.js';
+import type { Db } from './db/index';
+import { sesiones, usuarios, type Usuario } from './db/schema';
 
 const scrypt = promisify(scryptCb) as (clave: string, sal: Buffer, largo: number) => Promise<Buffer>;
 

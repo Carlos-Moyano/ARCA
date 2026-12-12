@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { crear, type Db } from '../lib/db/index.js';
-import { clientes, comprobantes, configuracion } from '../lib/db/schema.js';
-import { procesarCola, type ServicioFacturacion } from '../lib/facturacion/emision.js';
-import { crearComprobante, CLAVE_LIMITE_CF } from '../lib/facturacion/nuevo-comprobante.js';
-import { crearCliente, importarHistorial, verificarDelegacion } from '../lib/clientes.js';
-import type { DetalleComprobante } from '../lib/arca/wsfe.js';
-import { ErrorArca } from '../lib/arca/xml.js';
+import { crear, type Db } from '../lib/db/index';
+import { clientes, comprobantes, configuracion } from '../lib/db/schema';
+import { procesarCola, type ServicioFacturacion } from '../lib/facturacion/emision';
+import { crearComprobante, CLAVE_LIMITE_CF } from '../lib/facturacion/nuevo-comprobante';
+import { crearCliente, importarHistorial, verificarDelegacion } from '../lib/clientes';
+import type { DetalleComprobante } from '../lib/arca/wsfe';
+import { ErrorArca } from '../lib/arca/xml';
 
 /** ARCA simulado: guarda lo emitido en memoria y permite provocar fallas. */
 class ArcaFalso implements ServicioFacturacion {

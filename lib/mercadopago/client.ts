@@ -1,4 +1,4 @@
-import { descargarTexto, pedirJson } from '../http.js';
+import { descargarTexto, pedirJson } from '../http';
 
 const API = 'https://api.mercadopago.com';
 

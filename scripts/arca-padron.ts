@@ -3,9 +3,9 @@
  *   npm run arca:padron -- 20xxxxxxxxx [--crudo]
  */
 import 'dotenv/config';
-import { configDesdeEntorno } from '../lib/arca/config.js';
-import { consultarPadron } from '../lib/arca/padron.js';
-import { ErrorArca } from '../lib/arca/xml.js';
+import { configDesdeEntorno } from '../lib/arca/config';
+import { consultarPadron } from '../lib/arca/padron';
+import { ErrorArca } from '../lib/arca/xml';
 
 const [cuit] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 if (!cuit) {

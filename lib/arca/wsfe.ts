@@ -1,7 +1,7 @@
-import { ENDPOINTS, SERVICIOS, type ConfigArca } from './config.js';
-import { postSoap } from '../http.js';
-import { obtenerTicket } from './wsaa.js';
-import { cuerpoSoap, ErrorArca, esc, mensajes, type MensajeArca } from './xml.js';
+import { ENDPOINTS, SERVICIOS, type ConfigArca } from './config';
+import { postSoap } from '../http';
+import { obtenerTicket } from './wsaa';
+import { cuerpoSoap, ErrorArca, esc, mensajes, type MensajeArca } from './xml';
 
 const NS = 'http://ar.gov.afip.dif.FEV1/';
 

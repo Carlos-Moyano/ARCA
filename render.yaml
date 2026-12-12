@@ -1,0 +1,21 @@
+# Blueprint de Render: un servicio web gratis con la app.
+# Las variables marcadas con sync: false se cargan a mano en el panel de Render (son secretas).
+services:
+  - type: web
+    name: monotributo-estudio
+    runtime: node
+    plan: free
+    region: oregon
+    branch: claude/ecstatic-faraday-2f5el2
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true

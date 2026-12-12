@@ -1,5 +1,5 @@
-import type { Db } from './db/index.js';
-import { auditoria } from './db/schema.js';
+import type { Db } from './db/index';
+import { auditoria } from './db/schema';
 
 export async function registrar(
   db: Db,

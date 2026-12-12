@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { validarCuit, formatearCuit } from '../lib/cuit.js';
-import { leerMisComprobantes, leerImporte } from '../lib/facturacion/mis-comprobantes.js';
-import { urlQr } from '../lib/facturacion/qr.js';
-import { hashearClave, verificarClave } from '../lib/auth.js';
-import { generarPdf } from '../lib/facturacion/pdf.js';
+import { validarCuit, formatearCuit } from '../lib/cuit';
+import { leerMisComprobantes, leerImporte } from '../lib/facturacion/mis-comprobantes';
+import { urlQr } from '../lib/facturacion/qr';
+import { hashearClave, verificarClave } from '../lib/auth';
+import { generarPdf } from '../lib/facturacion/pdf';
 
 describe('CUIT', () => {
   it('valida el dígito verificador', () => {

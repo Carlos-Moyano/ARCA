@@ -5,7 +5,7 @@ import { drizzle as drizzleLite } from 'drizzle-orm/pglite';
 import { migrate as migrateLite } from 'drizzle-orm/pglite/migrator';
 import { PGlite } from '@electric-sql/pglite';
 import postgres from 'postgres';
-import * as schema from './schema.js';
+import * as schema from './schema';
 
 /**
  * Con DATABASE_URL (Supabase en producción) usa PostgreSQL real.
@@ -16,11 +16,13 @@ export type Db = ReturnType<typeof drizzlePg<typeof schema>>;
 
 const CARPETA_MIGRACIONES = 'drizzle';
 
-let instancia: Promise<Db> | undefined;
+// Se guarda en globalThis: Next carga este módulo en más de un empaquetado (páginas y acciones)
+// dentro del mismo proceso, y abrir dos veces la misma base embebida la corrompe.
+const global = globalThis as unknown as { __dbMonotributo?: Promise<Db> };
 
 export function obtenerDb(): Promise<Db> {
-  instancia ??= crear(process.env.DATABASE_URL);
-  return instancia;
+  global.__dbMonotributo ??= crear(process.env.DATABASE_URL);
+  return global.__dbMonotributo;
 }
 
 /** Crea una base nueva y la migra (los tests crean una por archivo). */

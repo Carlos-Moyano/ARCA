@@ -1,7 +1,7 @@
 import forge from 'node-forge';
-import { ENDPOINTS, type ConfigArca, type Servicio, type TicketAcceso } from './config.js';
-import { postSoap } from '../http.js';
-import { cuerpoSoap, ErrorArca, parsearXml } from './xml.js';
+import { ENDPOINTS, type ConfigArca, type Servicio, type TicketAcceso } from './config';
+import { postSoap } from '../http';
+import { cuerpoSoap, ErrorArca, parsearXml } from './xml';
 
 export type { TicketAcceso };
 

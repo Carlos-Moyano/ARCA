@@ -9,7 +9,7 @@
  */
 import 'dotenv/config';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { MercadoPago, resumirPago } from '../lib/mercadopago/client.js';
+import { MercadoPago, resumirPago } from '../lib/mercadopago/client';
 
 const args = process.argv.slice(2);
 const i = args.indexOf('--dias');

@@ -1,0 +1,166 @@
+import { obtenerDb } from '../../lib/db/index';
+import { clientes, usuarios } from '../../lib/db/schema';
+import { exigirUsuario } from '../../lib/web/sesion';
+import { limiteConsumidorFinal } from '../../lib/facturacion/nuevo-comprobante';
+import { configArca, certificadoGuardado } from '../../lib/arca/servicio';
+import { formatearCuit } from '../../lib/cuit';
+import { Aviso } from '../componentes';
+import { cargarCertificadoAccion, crearUsuarioAccion, generarPedidoAccion, guardarLimiteAccion } from './acciones';
+
+export const dynamic = 'force-dynamic';
+
+export default async function Configuracion({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+  await exigirUsuario(['contador']);
+  const { ok, error } = await searchParams;
+  const db = await obtenerDb();
+  const [limite, listaUsuarios, listaClientes] = await Promise.all([
+    limiteConsumidorFinal(db),
+    db.select().from(usuarios).orderBy(usuarios.nombre),
+    db.select({ id: clientes.id, nombre: clientes.nombre }).from(clientes).orderBy(clientes.nombre),
+  ]);
+  const [arca, cert] = await Promise.all([configArca(db), certificadoGuardado(db)]);
+  const pendiente = cert?.pendiente ?? (cert && !cert.certificadoPem ? cert : null);
+  const sinSecreto = !process.env.APP_SECRET;
+
+  return (
+    <>
+      <h1>Configuración</h1>
+      <Aviso ok={ok} error={error} />
+
+      <section className="tarjeta">
+        <h2>Certificado de ARCA</h2>
+        {arca ? (
+          <p>
+            Activo: ambiente <strong>{arca.ambiente}</strong> · CUIT representante{' '}
+            <strong>{formatearCuit(arca.cuitRepresentante)}</strong>
+            {cert?.certificadoPem && cert.alias ? <> · alias <strong>{cert.alias}</strong></> : null}
+            {cert?.vence ? <> · vence el {new Date(cert.vence).toLocaleDateString('es-AR')}</> : null}
+          </p>
+        ) : (
+          <p className="aviso error">Todavía no hay certificado: sin él no se puede facturar.</p>
+        )}
+        {sinSecreto ? (
+          <p className="aviso error">Falta la variable APP_SECRET en el servidor: hace falta para guardar la clave cifrada.</p>
+        ) : pendiente ? (
+          <>
+            <p>
+              <strong>Paso 2 de 2.</strong> En ARCA ({pendiente.ambiente === 'produccion' ? 'Administración de Certificados Digitales' : 'WSASS'}), creá
+              el certificado con el alias <strong>{pendiente.alias}</strong> pegando este pedido. Después pegá acá el certificado que te devuelve.
+            </p>
+            <textarea readOnly rows={8} style={{ width: '100%', fontFamily: 'monospace', fontSize: 12 }} defaultValue={pendiente.csrPem} />
+            <form action={cargarCertificadoAccion} style={{ marginTop: 12 }}>
+              <label>
+                Certificado devuelto por ARCA
+                <textarea name="certificado" rows={8} required placeholder="-----BEGIN CERTIFICATE-----" style={{ fontFamily: 'monospace', fontSize: 12 }} />
+              </label>
+              <div style={{ marginTop: 12 }}>
+                <button type="submit">Guardar certificado</button>
+              </div>
+            </form>
+            <p className="suave" style={{ marginTop: 12 }}>
+              Después, en ARCA autorizá el alias a los servicios <strong>wsfe</strong> y <strong>ws_sr_constancia_inscripcion</strong>.
+            </p>
+          </>
+        ) : (
+          <details>
+            <summary>{arca ? 'Generar un certificado nuevo' : 'Paso 1 de 2: generar el pedido de certificado'}</summary>
+            <form action={generarPedidoAccion} style={{ marginTop: 12 }}>
+              <div className="grilla">
+                <label>
+                  Ambiente
+                  <select name="ambiente" defaultValue="produccion">
+                    <option value="produccion">Producción (facturas reales)</option>
+                    <option value="homologacion">Homologación (pruebas)</option>
+                  </select>
+                </label>
+                <label>
+                  CUIT representante
+                  <input name="cuit" required defaultValue={arca?.cuitRepresentante ?? ''} />
+                </label>
+                <label>
+                  Nombre como figura en ARCA
+                  <input name="nombre" required />
+                </label>
+                <label>
+                  Alias
+                  <input name="alias" required defaultValue="estudio-monotributo" pattern="[A-Za-z0-9-]+" />
+                </label>
+              </div>
+              <p className="suave">La clave privada se genera y se guarda cifrada en el servidor: no sale de ahí.</p>
+              <button type="submit">Generar pedido</button>
+            </form>
+          </details>
+        )}
+      </section>
+
+      <section className="tarjeta">
+        <h2>Límite para consumidor final sin identificar</h2>
+        <p className="suave">
+          A partir de este importe hay que pedir DNI, nombre y domicilio. ARCA lo actualiza cada semestre: revisalo en cada
+          actualización.
+        </p>
+        <form action={guardarLimiteAccion} className="fila">
+          <input name="limite" type="number" step="0.01" min="0" defaultValue={limite ?? ''} placeholder="Sin configurar" />
+          <button type="submit">Guardar</button>
+        </form>
+      </section>
+
+      <section className="tarjeta">
+        <h2>Usuarios</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Email</th>
+              <th>Rol</th>
+            </tr>
+          </thead>
+          <tbody>
+            {listaUsuarios.map((u) => (
+              <tr key={u.id}>
+                <td>{u.nombre}</td>
+                <td>{u.email}</td>
+                <td>{u.rol}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <h2 style={{ marginTop: 20 }}>Nuevo usuario</h2>
+        <form action={crearUsuarioAccion}>
+          <div className="grilla">
+            <label>
+              Nombre
+              <input name="nombre" required />
+            </label>
+            <label>
+              Email
+              <input name="email" type="email" required />
+            </label>
+            <label>
+              Rol
+              <select name="rol" defaultValue="cliente">
+                <option value="cliente">Cliente</option>
+                <option value="colaborador">Colaborador del estudio</option>
+                <option value="contador">Contador</option>
+              </select>
+            </label>
+            <label>
+              Cliente (solo para rol cliente)
+              <select name="clienteId" defaultValue="">
+                <option value="">-</option>
+                {listaClientes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div style={{ marginTop: 16 }}>
+            <button type="submit">Crear y generar contraseña</button>
+          </div>
+        </form>
+      </section>
+    </>
+  );
+}

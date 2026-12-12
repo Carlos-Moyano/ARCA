@@ -1,8 +1,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import QRCode from 'qrcode';
-import type { Cliente, Comprobante } from '../db/schema.js';
-import { formatearCuit } from '../cuit.js';
-import { urlQr } from './qr.js';
+import type { Cliente, Comprobante } from '../db/schema';
+import { formatearCuit } from '../cuit';
+import { urlQr } from './qr';
 
 const NOMBRE_TIPO: Record<number, string> = { 11: 'FACTURA', 12: 'NOTA DE DÉBITO', 13: 'NOTA DE CRÉDITO' };
 const NOMBRE_DOC: Record<number, string> = { 80: 'CUIT', 86: 'CUIL', 96: 'DNI', 99: 'Consumidor final' };
@@ -32,7 +32,7 @@ export async function generarPdf(c: Comprobante, cliente: Cliente): Promise<Uint
   // Encabezado: emisor a la izquierda, comprobante a la derecha, letra C al centro
   pagina.drawRectangle({ x: m, y: 640, width: width - 2 * m, height: 160, borderWidth: 1, borderColor: rgb(0, 0, 0) });
   pagina.drawLine({ start: { x: width / 2, y: 640 }, end: { x: width / 2, y: 760 }, thickness: 1 });
-  pagina.drawRectangle({ x: width / 2 - 22, y: 760, width: 44, height: 40, borderWidth: 1, color: rgb(1, 1, 1) });
+  pagina.drawRectangle({ x: width / 2 - 22, y: 760, width: 44, height: 40, borderWidth: 1, borderColor: rgb(0, 0, 0), color: rgb(1, 1, 1) });
   t('C', width / 2 - 8, 772, 26, true);
   t(`COD. ${String(c.tipo).padStart(3, '0')}`, width / 2 - 18, 762, 6);
 
@@ -40,7 +40,7 @@ export async function generarPdf(c: Comprobante, cliente: Cliente): Promise<Uint
   t(`Domicilio: ${cliente.domicilio ?? '-'}`, m + 10, 740, 8, false, width / 2 - m - 20);
   t('Condición frente al IVA: Responsable Monotributo', m + 10, 726, 8);
 
-  const x2 = width / 2 + 15;
+  const x2 = width / 2 + 35;
   t(NOMBRE_TIPO[c.tipo] ?? 'COMPROBANTE', x2, 775, 14, true);
   t(`Punto de venta: ${String(c.puntoVenta).padStart(5, '0')}   Comp. Nro: ${String(c.numero).padStart(8, '0')}`, x2, 745, 9);
   t(`Fecha de emisión: ${fechaLegible(c.fecha)}`, x2, 730, 9);
@@ -53,7 +53,7 @@ export async function generarPdf(c: Comprobante, cliente: Cliente): Promise<Uint
   }
 
   // Receptor
-  pagina.drawRectangle({ x: m, y: 570, width: width - 2 * m, height: 60, borderWidth: 1 });
+  pagina.drawRectangle({ x: m, y: 570, width: width - 2 * m, height: 60, borderWidth: 1, borderColor: rgb(0, 0, 0) });
   const doc = c.docTipo === 99 ? 'Consumidor final' : `${NOMBRE_DOC[c.docTipo] ?? 'Doc.'}: ${c.docTipo === 80 || c.docTipo === 86 ? formatearCuit(c.docNro) : c.docNro}`;
   t(doc, m + 10, 610, 9);
   t(`Apellido y nombre / Razón social: ${c.receptorNombre ?? '-'}`, m + 10, 595, 9, false, width - 2 * m - 20);
@@ -67,7 +67,7 @@ export async function generarPdf(c: Comprobante, cliente: Cliente): Promise<Uint
   t(pesos(Number(c.importe)), width - m - 80, 520, 9);
 
   // Totales
-  pagina.drawRectangle({ x: m, y: 210, width: width - 2 * m, height: 50, borderWidth: 1 });
+  pagina.drawRectangle({ x: m, y: 210, width: width - 2 * m, height: 50, borderWidth: 1, borderColor: rgb(0, 0, 0) });
   t('Importe total: ' + pesos(Number(c.importe)), width - m - 200, 230, 12, true);
 
   // QR y CAE

@@ -11,7 +11,12 @@
     "mp:explorar": "tsx scripts/mp-explorar.ts",
     "mp:reporte": "tsx scripts/mp-reporte.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start -p ${PORT:-3000}",
+    "usuario:crear": "tsx scripts/usuario-crear.ts",
+    "db:generar": "drizzle-kit generate"
   },
   "repository": {
     "type": "git",
@@ -29,6 +34,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
     "undici": "^8.14.1",
     "zod": "^4.6.7"
   },
@@ -42,5 +48,8 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

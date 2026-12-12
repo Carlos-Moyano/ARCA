@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { armarTRA, firmarTRA } from '../lib/arca/wsaa.js';
-import { armarFeCAEReq, fechaArca, monto, TIPO_CBTE, TIPO_DOC, CONDICION_IVA } from '../lib/arca/wsfe.js';
-import { cuerpoSoap, ErrorArca } from '../lib/arca/xml.js';
+import { armarTRA, firmarTRA } from '../lib/arca/wsaa';
+import { armarFeCAEReq, fechaArca, monto, TIPO_CBTE, TIPO_DOC, CONDICION_IVA } from '../lib/arca/wsfe';
+import { cuerpoSoap, ErrorArca } from '../lib/arca/xml';
 
 function certificadoDePrueba() {
   const claves = forge.pki.rsa.generateKeyPair(2048);

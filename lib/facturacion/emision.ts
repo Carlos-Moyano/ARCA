@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
-import type { Db } from '../db/index.js';
-import { clientes, comprobantes, type Comprobante } from '../db/schema.js';
-import type { Wsfe } from '../arca/wsfe.js';
-import { ErrorArca } from '../arca/xml.js';
-import { registrar } from '../auditoria.js';
+import type { Db } from '../db/index';
+import { clientes, comprobantes, type Comprobante } from '../db/schema';
+import type { Wsfe } from '../arca/wsfe';
+import { ErrorArca } from '../arca/xml';
+import { registrar } from '../auditoria';
 
 /** Lo que la cola necesita del web service (permite usar uno simulado en los tests). */
 export type ServicioFacturacion = Pick<Wsfe, 'ultimoAutorizado' | 'solicitarCAE' | 'consultar'>;

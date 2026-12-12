@@ -10,7 +10,7 @@
  */
 import 'dotenv/config';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { MercadoPago, type TipoReporte } from '../lib/mercadopago/client.js';
+import { MercadoPago, type TipoReporte } from '../lib/mercadopago/client';
 
 const args = process.argv.slice(2);
 const opcion = (n: string) => {
