@@ -62,3 +62,22 @@ La prueba con un cliente real se hace en **producción**, y ahí la clave privad
 ## Resultado esperado de la fase
 
 Un apartado al final de este documento con lo que funcionó, lo que no y los ajustes al plan.
+
+## Resultados
+
+### Mercado Pago — cuenta propia (12/12/2026, últimos 60 días, 160 movimientos)
+
+La búsqueda de pagos (`/v1/payments/search`) devuelve **todos** los movimientos, entrantes y salientes, incluidas las transferencias. Tipos encontrados:
+
+| Tipo (`operation_type` · medio · canal) | Qué es | ¿Venta? |
+|---|---|---|
+| `money_transfer` · account_money · PSP_TRANSFER/INTRA_PSP, cobrador = la cuenta | Transferencia recibida desde otra cuenta de Mercado Pago | **Dudoso**: va a la bandeja |
+| `account_fund` · bank_transfer · cvu · INTER_PSP | Transferencia recibida desde un banco u otra billetera a la CVU | **Dudoso**. Mercado Pago pone a la propia cuenta como "pagador"; el remitente real está en `payer.identification` (tipo y número de CUIT/DNI) |
+| `partition_transfer` · cobrador = pagador = la cuenta | Movimiento interno entre "reservas" o dinero invertido | **No** (excluir siempre) |
+| `regular_payment` / `recurring_payment` con cobrador ≠ la cuenta | Pagos y suscripciones que hizo la cuenta | **No** (son salientes) |
+
+Conclusiones:
+- **Entrante vs. saliente:** se determina comparando `collector_id` con el id de la cuenta. `payer.id` puede venir como texto.
+- **Transferencias propias desde el banco:** se detectan porque el CUIT del remitente (`payer.identification.number`) es el CUIT del propio cliente. En esta cuenta, las 25 transferencias bancarias vienen de un mismo CUIT. → Regla por defecto: "remitente = CUIT del cliente ⇒ no venta".
+- **Importes:** vienen separados el bruto (`transaction_amount`), el neto y las comisiones (`fee_details`).
+- **Pendiente:** esta cuenta no tiene cobros con QR, Point ni link de pago entrantes. Hay que verlos en la cuenta de un cliente que venda (Fase 1, con OAuth).

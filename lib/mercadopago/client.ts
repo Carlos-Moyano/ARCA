@@ -77,7 +77,7 @@ export function resumirPago(p: any, miId?: number) {
     fecha: p.date_approved ?? p.date_created,
     estado: p.status,
     detalleEstado: p.status_detail,
-    direccion: miId === undefined ? '?' : p.collector_id === miId ? 'entrante' : p.payer?.id === miId ? 'saliente' : '?',
+    direccion: direccion(p, miId),
     tipoOperacion: p.operation_type,
     tipoPago: p.payment_type_id,
     medioPago: p.payment_method_id,
@@ -94,6 +94,21 @@ export function resumirPago(p: any, miId?: number) {
     pagadorDoc: enmascarar(p.payer?.identification?.number),
     pagadorEmail: enmascarar(p.payer?.email),
   };
+}
+
+/**
+ * Entrante si la cuenta es la cobradora; saliente si cobró otro.
+ * Ojo: payer.id puede venir como texto. Si cobrador y pagador son la misma cuenta,
+ * es un movimiento interno (por ejemplo partition_transfer entre "reservas").
+ */
+export function direccion(p: any, miId?: number): 'entrante' | 'saliente' | 'interno' | '?' {
+  if (miId === undefined) return '?';
+  const cobrador = Number(p.collector_id ?? p.collector?.id);
+  const pagador = Number(p.payer?.id);
+  if (cobrador === miId && pagador === miId) return 'interno';
+  if (cobrador === miId) return 'entrante';
+  if (Number.isFinite(cobrador)) return 'saliente';
+  return '?';
 }
 
 export function enmascarar(valor: unknown): string | undefined {
