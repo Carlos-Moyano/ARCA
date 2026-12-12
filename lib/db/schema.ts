@@ -1,0 +1,146 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+export const ROLES = ['contador', 'colaborador', 'cliente'] as const;
+export type Rol = (typeof ROLES)[number];
+
+export const usuarios = pgTable('usuarios', {
+  id: serial('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  nombre: text('nombre').notNull(),
+  rol: text('rol').$type<Rol>().notNull(),
+  /** Solo para rol "cliente": a qué cliente pertenece. */
+  clienteId: integer('cliente_id').references(() => clientes.id),
+  hashClave: text('hash_clave').notNull(),
+  activo: boolean('activo').notNull().default(true),
+  creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sesiones = pgTable('sesiones', {
+  /** SHA-256 del token de la cookie: el token en sí no se guarda. */
+  id: text('id').primaryKey(),
+  usuarioId: integer('usuario_id')
+    .notNull()
+    .references(() => usuarios.id, { onDelete: 'cascade' }),
+  expira: timestamp('expira', { withTimezone: true }).notNull(),
+});
+
+export const ESTADOS_DELEGACION = ['pendiente', 'ok', 'error'] as const;
+
+export const clientes = pgTable('clientes', {
+  id: serial('id').primaryKey(),
+  cuit: text('cuit').notNull().unique(),
+  nombre: text('nombre').notNull(),
+  domicilio: text('domicilio'),
+  categoria: text('categoria'),
+  actividad: text('actividad'),
+  ingresosBrutos: text('ingresos_brutos'),
+  inicioActividades: text('inicio_actividades'), // AAAAMMDD
+  /** Concepto por defecto de sus facturas: 1 productos, 2 servicios, 3 ambos. */
+  concepto: integer('concepto').notNull().default(2),
+  puntoVenta: integer('punto_venta'),
+  delegacionEstado: text('delegacion_estado').$type<(typeof ESTADOS_DELEGACION)[number]>().notNull().default('pendiente'),
+  delegacionDetalle: text('delegacion_detalle'),
+  delegacionVerificada: timestamp('delegacion_verificada', { withTimezone: true }),
+  email: text('email'),
+  notas: text('notas'),
+  activo: boolean('activo').notNull().default(true),
+  creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ESTADOS_COMPROBANTE = ['pendiente', 'emitiendo', 'emitido', 'rechazado', 'error'] as const;
+export type EstadoComprobante = (typeof ESTADOS_COMPROBANTE)[number];
+export type OrigenComprobante = 'manual' | 'mercadopago' | 'importado';
+
+export const comprobantes = pgTable(
+  'comprobantes',
+  {
+    id: serial('id').primaryKey(),
+    clienteId: integer('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    tipo: integer('tipo').notNull(),
+    puntoVenta: integer('punto_venta').notNull(),
+    /** Se asigna al momento de emitir (último autorizado + 1). */
+    numero: integer('numero'),
+    fecha: text('fecha').notNull(), // AAAAMMDD
+    concepto: integer('concepto').notNull(),
+    docTipo: integer('doc_tipo').notNull(),
+    docNro: text('doc_nro').notNull(),
+    receptorNombre: text('receptor_nombre'),
+    condicionIvaReceptor: integer('condicion_iva_receptor').notNull(),
+    importe: numeric('importe', { precision: 14, scale: 2 }).notNull(),
+    descripcion: text('descripcion'),
+    servicioDesde: text('servicio_desde'),
+    servicioHasta: text('servicio_hasta'),
+    vencimientoPago: text('vencimiento_pago'),
+    asociadoId: integer('asociado_id'),
+    origen: text('origen').$type<OrigenComprobante>().notNull().default('manual'),
+    estado: text('estado').$type<EstadoComprobante>().notNull().default('pendiente'),
+    cae: text('cae'),
+    caeVencimiento: text('cae_vencimiento'),
+    errores: jsonb('errores').$type<{ codigo: string; mensaje: string }[]>(),
+    intentos: integer('intentos').notNull().default(0),
+    ultimoIntento: timestamp('ultimo_intento', { withTimezone: true }),
+    creadoPor: integer('creado_por').references(() => usuarios.id),
+    creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
+    emitido: timestamp('emitido', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('comprobantes_numero_unico')
+      .on(t.clienteId, t.tipo, t.puntoVenta, t.numero)
+      .where(sql`${t.numero} is not null`),
+    index('comprobantes_cliente_fecha').on(t.clienteId, t.fecha),
+    index('comprobantes_estado').on(t.estado),
+  ],
+);
+
+/** Tickets de acceso del WSAA: ARCA no da uno nuevo mientras el anterior siga vigente. */
+export const ticketsArca = pgTable(
+  'tickets_arca',
+  {
+    ambiente: text('ambiente').notNull(),
+    servicio: text('servicio').notNull(),
+    cuit: text('cuit').notNull(),
+    token: text('token').notNull(),
+    sign: text('sign').notNull(),
+    expiracion: timestamp('expiracion', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ambiente, t.servicio, t.cuit] })],
+);
+
+export const configuracion = pgTable('configuracion', {
+  clave: text('clave').primaryKey(),
+  valor: jsonb('valor').notNull(),
+  actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const auditoria = pgTable(
+  'auditoria',
+  {
+    id: serial('id').primaryKey(),
+    usuarioId: integer('usuario_id').references(() => usuarios.id),
+    accion: text('accion').notNull(),
+    entidad: text('entidad').notNull(),
+    entidadId: text('entidad_id'),
+    detalle: jsonb('detalle'),
+    fecha: timestamp('fecha', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('auditoria_entidad').on(t.entidad, t.entidadId)],
+);
+
+export type Cliente = typeof clientes.$inferSelect;
+export type Comprobante = typeof comprobantes.$inferSelect;
+export type Usuario = typeof usuarios.$inferSelect;

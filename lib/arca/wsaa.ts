@@ -1,16 +1,9 @@
 import forge from 'node-forge';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { ENDPOINTS, type ConfigArca, type Servicio } from './config.js';
+import { ENDPOINTS, type ConfigArca, type Servicio, type TicketAcceso } from './config.js';
 import { postSoap } from '../http.js';
 import { cuerpoSoap, ErrorArca, parsearXml } from './xml.js';
 
-/** Ticket de acceso (TA) que entrega el WSAA. Vale 12 horas. */
-export interface TicketAcceso {
-  token: string;
-  sign: string;
-  expiracion: string; // ISO
-}
+export type { TicketAcceso };
 
 /** Arma el pedido de ticket (TRA) para un servicio. */
 export function armarTRA(servicio: Servicio, ahora = new Date()): string {
@@ -78,16 +71,11 @@ export async function loginCms(config: ConfigArca, servicio: Servicio): Promise<
  * ARCA rechaza pedir un ticket nuevo mientras el anterior sigue vigente, por eso hay que guardarlo.
  */
 export async function obtenerTicket(config: ConfigArca, servicio: Servicio): Promise<TicketAcceso> {
-  mkdirSync(config.carpetaTickets, { recursive: true });
-  const archivo = join(config.carpetaTickets, `${config.ambiente}-${servicio}-${config.cuitRepresentante}.json`);
-  try {
-    const guardado = JSON.parse(readFileSync(archivo, 'utf8')) as TicketAcceso;
-    if (new Date(guardado.expiracion).getTime() - Date.now() > 5 * 60_000) return guardado;
-  } catch {
-    // no hay ticket guardado o está corrupto: pedimos uno nuevo
-  }
+  const clave = { ambiente: config.ambiente, servicio, cuit: config.cuitRepresentante };
+  const guardado = await config.tickets.leer(clave);
+  if (guardado && new Date(guardado.expiracion).getTime() - Date.now() > 5 * 60_000) return guardado;
   const nuevo = await loginCms(config, servicio);
-  writeFileSync(archivo, JSON.stringify(nuevo), { mode: 0o600 });
+  await config.tickets.guardar(clave, nuevo);
   return nuevo;
 }
 

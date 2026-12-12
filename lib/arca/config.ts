@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export type Ambiente = 'homologacion' | 'produccion';
@@ -31,15 +31,55 @@ export interface ConfigArca {
   cuitRepresentante: string;
   certificadoPem: string;
   clavePrivadaPem: string;
-  /** Carpeta donde se guardan los tickets de acceso del WSAA (valen 12 h). */
-  carpetaTickets: string;
+  /** Dónde se guardan los tickets de acceso del WSAA (valen 12 h). */
+  tickets: AlmacenTickets;
+}
+
+export interface TicketAcceso {
+  token: string;
+  sign: string;
+  expiracion: string; // ISO
+}
+
+/** Guarda los tickets del WSAA: en archivos (scripts) o en la base (app). */
+export interface AlmacenTickets {
+  leer(clave: ClaveTicket): Promise<TicketAcceso | undefined>;
+  guardar(clave: ClaveTicket, ticket: TicketAcceso): Promise<void>;
+}
+
+export interface ClaveTicket {
+  ambiente: Ambiente;
+  servicio: Servicio;
+  cuit: string;
+}
+
+/** Almacén en archivos JSON dentro de una carpeta (para los scripts). */
+export function almacenEnArchivos(carpeta: string): AlmacenTickets {
+  const ruta = (c: ClaveTicket) => resolve(carpeta, `${c.ambiente}-${c.servicio}-${c.cuit}.json`);
+  return {
+    async leer(c) {
+      try {
+        return JSON.parse(readFileSync(ruta(c), 'utf8')) as TicketAcceso;
+      } catch {
+        return undefined;
+      }
+    },
+    async guardar(c, t) {
+      mkdirSync(carpeta, { recursive: true });
+      writeFileSync(ruta(c), JSON.stringify(t), { mode: 0o600 });
+    },
+  };
 }
 
 /**
  * Lee la configuración de variables de entorno.
- * Por defecto busca el certificado y la clave en .secrets/ (excluida de git).
+ * El certificado y la clave pueden venir como contenido (ARCA_CERT_PEM / ARCA_KEY_PEM,
+ * para el hosting) o como ruta a archivo (por defecto .secrets/, excluida de git).
  */
-export function configDesdeEntorno(env: NodeJS.ProcessEnv = process.env): ConfigArca {
+export function configDesdeEntorno(
+  env: NodeJS.ProcessEnv = process.env,
+  tickets?: AlmacenTickets,
+): ConfigArca {
   const ambiente = (env.ARCA_AMBIENTE ?? 'homologacion') as Ambiente;
   if (ambiente !== 'homologacion' && ambiente !== 'produccion') {
     throw new Error(`ARCA_AMBIENTE inválido: ${ambiente}`);
@@ -53,10 +93,15 @@ export function configDesdeEntorno(env: NodeJS.ProcessEnv = process.env): Config
   return {
     ambiente,
     cuitRepresentante,
-    certificadoPem: leer(certPath, 'certificado'),
-    clavePrivadaPem: leer(keyPath, 'clave privada'),
-    carpetaTickets: env.ARCA_TICKETS_DIR ?? '.secrets/tickets',
+    certificadoPem: pem(env.ARCA_CERT_PEM) ?? leer(certPath, 'certificado'),
+    clavePrivadaPem: pem(env.ARCA_KEY_PEM) ?? leer(keyPath, 'clave privada'),
+    tickets: tickets ?? almacenEnArchivos(env.ARCA_TICKETS_DIR ?? '.secrets/tickets'),
   };
+}
+
+/** Acepta el PEM con saltos de línea reales o escritos como \n. */
+function pem(valor: string | undefined): string | undefined {
+  return valor?.trim() ? valor.replace(/\\n/g, '\n') : undefined;
 }
 
 function leer(path: string, que: string): string {
