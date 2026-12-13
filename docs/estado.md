@@ -25,14 +25,20 @@ _Actualizado: 13/12/2026._
 
 ## En curso: delegación del primer cliente real
 
-Problema: el cliente creó la relación "Facturación Electrónica" eligiendo a Carlos **como persona física**, no a su **computador fiscal** (el alias del certificado). ARCA muestra: *"Ha seleccionado autorizar a una Persona Física para operar el WebService. Para poder completar la autorización, la Persona (a través de su Administrador de Relaciones) deberá determinar qué Computador Fiscal será el autorizado"*. Carlos aceptó la relación, pero no encuentra en su Administrador de Relaciones dónde asignar el computador fiscal (no ve el selector de "a quién representa"; la relación sí aparece en "Consulta de relaciones").
+El computador fiscal ya quedó asignado (13/12/2026). El cliente delega a Carlos como persona física y Carlos, desde su Administrador de Relaciones, elige al cliente como **Representado** y asigna el computador fiscal (pasos en `despliegue.md`, sección 6). No hace falta rehacer nada desde la cuenta del cliente.
 
-Próximo paso propuesto: rehacer la relación desde la cuenta del cliente eligiendo directamente el computador fiscal (alias) al buscar el representante; si no aparece, revisar con capturas la pantalla de búsqueda del representante. Una vez resuelto, documentar la pantalla exacta en `app/ayuda/delegacion/page.tsx` y en `despliegue.md`.
+Falta confirmar: **Verificar ahora** en la app ("Delegación OK") y que el cliente tenga su punto de venta para web services.
 
 ## Pendiente de la Fase 1
 
 - Envío de la factura por mail al comprador (se hará junto con los avisos de la Fase 2).
+- Capturas de pantalla en las instrucciones para el cliente (`/ayuda/delegacion`).
 - Crear la rama `main` y apuntar Render a ella.
+
+## Fase 2 (empezada)
+
+- Tabla de topes versionada: `lib/categorias/escalas.ts` (agosto 2026) y procedimiento en `escalas.md`. Vive en el código, no en la base. Probada: `npm test` y `npm run typecheck` pasan.
+- Sigue: ficha del cliente (% del tope, proyección, recategorización y cuota estimada).
 
 ## Cómo correr en local
 

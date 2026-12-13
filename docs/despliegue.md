@@ -51,8 +51,13 @@ La clave privada se genera dentro de la app y queda guardada cifrada: nunca la v
 
 1. **Clientes → Nuevo cliente** con el CUIT del cliente de prueba → **Completar datos desde ARCA**.
 2. Mandale el enlace **Instrucciones para el cliente** (o hacé vos los dos trámites si tenés su clave fiscal).
-3. **Verificar ahora**: tiene que decir "Delegación OK".
-4. Opcional: importá su historial desde Mis Comprobantes.
+3. Terminá la delegación desde tu cuenta de ARCA (el cliente no puede elegir tu computador fiscal):
+   1. Aceptá la designación en **Aceptación de Designación**. Después cerrá sesión y volvé a entrar.
+   2. **Administrador de Relaciones** → **Nueva Relación** → en **Representado** elegí al cliente.
+   3. Servicio **ARCA → WebServices → Facturación Electrónica**.
+   4. En **Representante** buscá tu CUIT, elegí el **computador fiscal** con tu alias → **Confirmar**.
+4. **Verificar ahora**: tiene que decir "Delegación OK".
+5. Opcional: importá su historial desde Mis Comprobantes.
 
 ## Límites del plan gratis
 

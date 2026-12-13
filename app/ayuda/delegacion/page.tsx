@@ -1,6 +1,6 @@
 import { formatearCuit } from '../../../lib/cuit';
 import { obtenerDb } from '../../../lib/db/index';
-import { certificadoGuardado, configArca } from '../../../lib/arca/servicio';
+import { configArca } from '../../../lib/arca/servicio';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +10,7 @@ export const dynamic = 'force-dynamic';
  */
 export default async function AyudaDelegacion() {
   const db = await obtenerDb();
-  const [arca, cert] = await Promise.all([configArca(db), certificadoGuardado(db)]);
-  const alias = cert?.certificadoPem ? cert.alias : null;
+  const arca = await configArca(db);
   const cuit = arca ? formatearCuit(arca.cuitRepresentante) : '(CUIT del estudio)';
   return (
     <>
@@ -34,8 +33,9 @@ export default async function AyudaDelegacion() {
             <strong>WebServices</strong> → <strong>Facturación Electrónica</strong>.
           </li>
           <li>
-            En <strong>Representante</strong>, tocá <strong>Buscar</strong> y poné el CUIT <strong>{cuit}</strong>. Si
-            te pide elegir un "computador fiscal", elegí {alias ? <strong>{alias}</strong> : 'el que aparece'}.
+            En <strong>Representante</strong>, tocá <strong>Buscar</strong> y poné el CUIT <strong>{cuit}</strong>. Puede
+            aparecer un aviso de que estás autorizando a una persona física y que ella tiene que determinar el
+            "computador fiscal": es normal, ese paso lo hacemos desde el estudio.
           </li>
           <li>
             Tocá <strong>Confirmar</strong>. Listo: queda registrada la autorización.
