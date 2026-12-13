@@ -46,6 +46,10 @@ export const clientes = pgTable('clientes', {
   domicilio: text('domicilio'),
   categoria: text('categoria'),
   actividad: text('actividad'),
+  /** Otros parámetros de la categoría, cargados a mano. Sin dato, no se tienen en cuenta. */
+  superficieM2: integer('superficie_m2'),
+  energiaKwh: integer('energia_kwh'),
+  alquileresAnuales: numeric('alquileres_anuales', { precision: 14, scale: 2 }),
   ingresosBrutos: text('ingresos_brutos'),
   inicioActividades: text('inicio_actividades'), // AAAAMMDD
   /** Concepto por defecto de sus facturas: 1 productos, 2 servicios, 3 ambos. */

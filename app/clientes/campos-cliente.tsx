@@ -28,6 +28,18 @@ export function CamposCliente({ c }: { c?: Cliente }) {
         <input name="actividad" defaultValue={c?.actividad ?? ''} />
       </label>
       <label>
+        Superficie afectada (m²)
+        <input name="superficieM2" type="number" min={0} step={1} defaultValue={c?.superficieM2 ?? ''} placeholder="Si tiene local" />
+      </label>
+      <label>
+        Energía eléctrica anual (kWh)
+        <input name="energiaKwh" type="number" min={0} step={1} defaultValue={c?.energiaKwh ?? ''} placeholder="Si tiene local" />
+      </label>
+      <label>
+        Alquileres anuales ($)
+        <input name="alquileresAnuales" type="number" min={0} step="0.01" defaultValue={c?.alquileresAnuales ?? ''} placeholder="Si alquila" />
+      </label>
+      <label>
         Qué factura habitualmente
         <select name="concepto" defaultValue={c?.concepto ?? 2}>
           <option value={1}>Productos</option>

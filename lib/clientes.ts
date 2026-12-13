@@ -9,6 +9,10 @@ import type { ServicioFacturacion } from './facturacion/emision';
 import type { FilaMisComprobantes } from './facturacion/mis-comprobantes';
 
 const opcional = z.string().trim().max(300).optional().transform((v) => v || null);
+const cantidadOpcional = z
+  .union([z.literal(''), z.coerce.number().min(0, 'No puede ser negativo').max(1e11)])
+  .optional()
+  .transform((v) => (v === '' || v === undefined ? null : v));
 
 export const esquemaCliente = z.object({
   cuit: z
@@ -19,6 +23,9 @@ export const esquemaCliente = z.object({
   domicilio: opcional,
   categoria: z.string().trim().toUpperCase().max(2).optional().transform((v) => v || null),
   actividad: opcional,
+  superficieM2: cantidadOpcional.transform((v) => (v === null ? null : Math.round(v))),
+  energiaKwh: cantidadOpcional.transform((v) => (v === null ? null : Math.round(v))),
+  alquileresAnuales: cantidadOpcional.transform((v) => (v === null ? null : v.toFixed(2))),
   ingresosBrutos: opcional,
   inicioActividades: z
     .string()

@@ -38,7 +38,9 @@ Falta confirmar: **Verificar ahora** en la app ("Delegación OK") y que el clien
 ## Fase 2 (empezada)
 
 - Tabla de topes versionada: `lib/categorias/escalas.ts` (agosto 2026) y procedimiento en `escalas.md`. Vive en el código, no en la base. Probada: `npm test` y `npm run typecheck` pasan.
-- Sigue: ficha del cliente (% del tope, proyección, recategorización y cuota estimada).
+- Ficha del cliente: % del tope, proyección, próxima recategorización y cuota estimada, con superficie, energía y alquileres cargados a mano (`lib/categorias/ficha.ts`, migración `0001`). Falta que Carlos confirme el período que se evalúa: en febrero, enero a diciembre; en agosto, julio a junio.
+- Para verla en local con datos inventados: `npx tsx scripts/datos-de-prueba.ts` y `npm run dev`.
+- Sigue: alertas al 75, 90 y 100% del tope por mail (hay que elegir el servicio de envío).
 
 ## Cómo correr en local
 

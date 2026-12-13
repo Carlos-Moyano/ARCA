@@ -55,6 +55,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 .aviso.error { background: #fbe7e5; color: #7d2117; }
 .aviso.info { background: #e8f0fc; color: #1a3f7a; }
 
+.medidor { height: 10px; border-radius: 999px; background: #eceff3; overflow: hidden; }
+.medidor div { height: 100%; }
+.medidor .ok { background: var(--ok); }
+.medidor .alerta { background: var(--alerta); }
+.medidor .error { background: var(--error); }
+
 .suave { color: var(--suave); font-size: 14px; }
 details summary { cursor: pointer; color: var(--primario); }
 

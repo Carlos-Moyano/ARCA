@@ -43,6 +43,21 @@ export async function comprobantesDeCliente(db: Db, clienteId: number, limite = 
     .limit(limite);
 }
 
+/** Facturación neta por mes (AAAAMM), desde una fecha AAAAMMDD. */
+export async function facturadoPorMes(db: Db, clienteId: number, desde: string) {
+  const filas = await db
+    .select({ fecha: comprobantes.fecha, tipo: comprobantes.tipo, importe: comprobantes.importe })
+    .from(comprobantes)
+    .where(and(eq(comprobantes.clienteId, clienteId), eq(comprobantes.estado, 'emitido'), gte(comprobantes.fecha, desde)));
+  const porMes = new Map<string, number>();
+  for (const f of filas) {
+    const mes = f.fecha.slice(0, 6);
+    const importe = TIPOS_RESTAN.includes(f.tipo) ? -Number(f.importe) : Number(f.importe);
+    porMes.set(mes, (porMes.get(mes) ?? 0) + importe);
+  }
+  return porMes;
+}
+
 export async function facturadoDoceMeses(db: Db, clienteId: number) {
   const desde = inicioDoceMeses();
   const [r] = await db

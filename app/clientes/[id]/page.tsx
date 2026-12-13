@@ -4,7 +4,10 @@ import { eq } from 'drizzle-orm';
 import { obtenerDb } from '../../../lib/db/index';
 import { clientes } from '../../../lib/db/schema';
 import { exigirAccesoCliente, esEstudio } from '../../../lib/web/sesion';
-import { comprobantesDeCliente, facturadoDoceMeses } from '../../../lib/consultas';
+import { comprobantesDeCliente, facturadoDoceMeses, facturadoPorMes } from '../../../lib/consultas';
+import { armarFicha, sumarMeses } from '../../../lib/categorias/ficha';
+import { fechaArca } from '../../../lib/arca/wsfe';
+import { FichaCategoria } from './ficha-categoria';
 import { formatearCuit } from '../../../lib/cuit';
 import { fechaLegible, numeroCompleto, pesos } from '../../../lib/facturacion/pdf';
 import { limiteConsumidorFinal } from '../../../lib/facturacion/nuevo-comprobante';
@@ -38,11 +41,15 @@ export default async function DetalleCliente({
   const db = await obtenerDb();
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, id));
   if (!cliente) notFound();
-  const [lista, facturado, limiteCF] = await Promise.all([
+  const hoy = fechaArca(new Date());
+  const [lista, facturado, porMes, limiteCF] = await Promise.all([
     comprobantesDeCliente(db, id),
     facturadoDoceMeses(db, id),
+    // Alcanza para los 12 meses que mira cualquier recategorización y los que usa la proyección.
+    facturadoPorMes(db, id, `${sumarMeses(hoy.slice(0, 6), -12)}01`),
     limiteConsumidorFinal(db),
   ]);
+  const ficha = armarFicha(cliente, porMes, facturado, hoy);
   const estudio = esEstudio(usuario);
   const hayCola = lista.some((c) => ['pendiente', 'error', 'emitiendo'].includes(c.estado));
   const facturasEmitidas = lista
@@ -80,6 +87,8 @@ export default async function DetalleCliente({
           <div style={{ fontSize: 20, fontWeight: 600 }}>{cliente.puntoVenta ?? '-'}</div>
         </div>
       </div>
+
+      <FichaCategoria ficha={ficha} />
 
       {estudio && (
         <section className="tarjeta">
