@@ -126,3 +126,33 @@ export async function importarHistorialAccion(clienteId: number, form: FormData)
   const extra = errores.length ? ` ${errores.length} líneas no se pudieron leer (primera: línea ${errores[0]!.linea}, ${errores[0]!.mensaje}).` : '';
   volver(`/clientes/${clienteId}`, 'ok', `Importados ${r.importados} comprobantes (${r.repetidos} ya estaban).${extra}`);
 }
+
+/** Alta rápida: con el CUIT, trae los datos del padrón de ARCA y crea el cliente. */
+export async function crearDesdePadronAccion(form: FormData) {
+  const u = await exigirUsuario(['contador', 'colaborador']);
+  const db = await obtenerDb();
+  const config = await configArca(db);
+  if (!config) volver('/clientes/nuevo', 'error', SIN_ARCA);
+  const cuit = String(form.get('cuit') ?? '').replace(/\D/g, '');
+  let id: number;
+  let aviso = 'Cliente creado con los datos de ARCA. Ahora pedile que delegue la facturación y verificala.';
+  try {
+    const p = await consultarPadron(config, cuit);
+    if (!p.monotributo) aviso = 'Cliente creado, pero en ARCA no figura como monotributista: revisá los datos.';
+    const nuevo = await crearCliente(
+      db,
+      {
+        cuit,
+        nombre: p.nombre || cuit,
+        domicilio: p.domicilioFiscal ?? '',
+        categoria: p.monotributo?.categoria ?? '',
+        actividad: p.monotributo?.actividad ?? '',
+      },
+      u.id,
+    );
+    id = nuevo.id;
+  } catch (e) {
+    volver('/clientes/nuevo', 'error', `No se pudo crear desde ARCA: ${mensajeDe(e)}. Podés cargarlo a mano abajo.`);
+  }
+  redirect(`/clientes/${id}?ok=${encodeURIComponent(aviso)}`);
+}
