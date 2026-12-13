@@ -24,6 +24,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
                 <>
                   <Link href="/">Clientes</Link>
                   <Link href="/clientes/nuevo">Nuevo cliente</Link>
+                  <Link href="/ayuda/delegacion">Instrucciones para clientes</Link>
                   {usuario.rol === 'contador' && <Link href="/configuracion">Configuración</Link>}
                 </>
               ) : (

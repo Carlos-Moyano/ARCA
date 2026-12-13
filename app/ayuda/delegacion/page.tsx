@@ -1,10 +1,18 @@
 import { formatearCuit } from '../../../lib/cuit';
-import { exigirUsuario } from '../../../lib/web/sesion';
+import { obtenerDb } from '../../../lib/db/index';
+import { certificadoGuardado, configArca } from '../../../lib/arca/servicio';
 
-/** Instrucciones para que el cliente delegue la facturación al estudio. Se pueden copiar y mandar por WhatsApp o mail. */
+export const dynamic = 'force-dynamic';
+
+/**
+ * Instrucciones para que el cliente delegue la facturación al estudio.
+ * Es pública (sin login) para poder mandarle el enlace al cliente: solo muestra el CUIT del estudio.
+ */
 export default async function AyudaDelegacion() {
-  await exigirUsuario();
-  const cuit = process.env.ARCA_CUIT ? formatearCuit(process.env.ARCA_CUIT) : '(CUIT del estudio)';
+  const db = await obtenerDb();
+  const [arca, cert] = await Promise.all([configArca(db), certificadoGuardado(db)]);
+  const alias = cert?.certificadoPem ? cert.alias : null;
+  const cuit = arca ? formatearCuit(arca.cuitRepresentante) : '(CUIT del estudio)';
   return (
     <>
       <h1>Cómo habilitar la facturación desde el estudio</h1>
@@ -27,7 +35,7 @@ export default async function AyudaDelegacion() {
           </li>
           <li>
             En <strong>Representante</strong>, tocá <strong>Buscar</strong> y poné el CUIT <strong>{cuit}</strong>. Si
-            te pide elegir un "computador fiscal", elegí el que aparece.
+            te pide elegir un "computador fiscal", elegí {alias ? <strong>{alias}</strong> : 'el que aparece'}.
           </li>
           <li>
             Tocá <strong>Confirmar</strong>. Listo: queda registrada la autorización.
