@@ -1,6 +1,8 @@
 /** Tablero de cartera: semáforo de riesgo de cada cliente, filtros y orden. */
+import type { Db } from '../db/index';
+import { facturadoPorClienteYMes, tableroClientes } from '../consultas';
 import { CATEGORIAS, escalaVigente } from './escalas';
-import { armarFicha, type DatosFicha, type FacturadoPorMes } from './ficha';
+import { armarFicha, sumarMeses, type DatosFicha, type FacturadoPorMes } from './ficha';
 
 export const NIVELES = ['rojo', 'amarillo', 'gris', 'verde'] as const;
 export type Nivel = (typeof NIVELES)[number];
@@ -55,6 +57,18 @@ export function evaluarRiesgo(cliente: DatosFicha, porMes: FacturadoPorMes, fact
     nuevaCategoria: cambia ? corresponde!.categoria : null,
     cercaExclusion,
   };
+}
+
+/** Todos los clientes activos, cada uno con su riesgo a la fecha (AAAAMMDD). */
+export async function cargarCartera(db: Db, hoy: string) {
+  const [clientes, porCliente] = await Promise.all([
+    tableroClientes(db),
+    facturadoPorClienteYMes(db, `${sumarMeses(hoy.slice(0, 6), -12)}01`),
+  ]);
+  return clientes.map((f) => ({
+    ...f,
+    riesgo: evaluarRiesgo(f.cliente, porCliente.get(f.cliente.id) ?? new Map(), f.facturado12m, hoy),
+  }));
 }
 
 export interface FilaTablero {

@@ -1,9 +1,8 @@
 import Link from 'next/link';
 import { obtenerDb } from '../lib/db/index';
 import { exigirUsuario } from '../lib/web/sesion';
-import { facturadoPorClienteYMes, tableroClientes } from '../lib/consultas';
-import { evaluarRiesgo, filtrar, ordenar, FILTROS, ORDENES, type Filtro, type Nivel, type Orden } from '../lib/categorias/tablero';
-import { proximaRecategorizacion, sumarMeses } from '../lib/categorias/ficha';
+import { cargarCartera, filtrar, ordenar, FILTROS, ORDENES, type Filtro, type Nivel, type Orden } from '../lib/categorias/tablero';
+import { proximaRecategorizacion } from '../lib/categorias/ficha';
 import { fechaArca } from '../lib/arca/wsfe';
 import { formatearCuit } from '../lib/cuit';
 import { fechaLegible, pesos } from '../lib/facturacion/pdf';
@@ -38,16 +37,8 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
   const filtro = FILTROS.find((f) => f === pedido.filtro) ?? 'todos';
   const orden = ORDENES.find((o) => o === pedido.orden) ?? 'riesgo';
 
-  const db = await obtenerDb();
   const hoy = fechaArca(new Date());
-  const [clientes, porCliente] = await Promise.all([
-    tableroClientes(db),
-    facturadoPorClienteYMes(db, `${sumarMeses(hoy.slice(0, 6), -12)}01`),
-  ]);
-  const filas = clientes.map((f) => ({
-    ...f,
-    riesgo: evaluarRiesgo(f.cliente, porCliente.get(f.cliente.id) ?? new Map(), f.facturado12m, hoy),
-  }));
+  const filas = await cargarCartera(await obtenerDb(), hoy);
   const visibles = ordenar(filtrar(filas, filtro), orden);
   const conProblemas = filas.filter((f) => f.problemas > 0).length;
   const recategorizacion = proximaRecategorizacion(hoy);

@@ -18,8 +18,13 @@ export const UMBRALES = [75, 90, 100] as const;
 export type Umbral = (typeof UMBRALES)[number];
 
 const CLAVE_ULTIMO_DIA = 'avisos.ultimo_dia';
-/** Los avisos salen a partir de esta hora de Argentina, una vez por día. */
+/** Los mails salen a partir de esta hora de Argentina. */
 const HORA_DE_ENVIO = 9;
+
+export function esHoraDeEnviar(ahora: Date): boolean {
+  const hora = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', hourCycle: 'h23' }).format(ahora);
+  return Number(hora) >= HORA_DE_ENVIO;
+}
 
 /** El umbral más alto alcanzado; null si está por debajo del 75%. */
 export function umbralAlcanzado(porcentaje: number): Umbral | null {
@@ -144,10 +149,7 @@ export async function revisarTopes(
  * null si hoy no toca. Lo que falla se vuelve a intentar al día siguiente.
  */
 export async function avisosDelDia(db: Db, enviar: EnviarMail, ahora = new Date(), pausaMs?: number) {
-  const hora = Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', hourCycle: 'h23' }).format(ahora),
-  );
-  if (hora < HORA_DE_ENVIO) return null;
+  if (!esHoraDeEnviar(ahora)) return null;
   const hoy = fechaArca(ahora);
   const [ultimo] = await db.select().from(configuracion).where(eq(configuracion.clave, CLAVE_ULTIMO_DIA));
   // Se compara como texto: la columna es JSON y según el driver vuelve como número.

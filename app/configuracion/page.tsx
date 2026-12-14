@@ -110,7 +110,8 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
         <h2>Avisos por mail</h2>
         <p className="suave">
           Cuando un cliente llega al 75, 90 o 100% del tope de su categoría, sale un mail a los contadores y al cliente (si
-          tiene mail cargado). Se revisa una vez por día, desde las 9.
+          tiene mail cargado). Se revisa una vez por día, desde las 9. Además, cada lunes los contadores reciben un resumen
+          de la cartera.
         </p>
         {enviadorDeMail() ? (
           <form action={probarMailAccion}>

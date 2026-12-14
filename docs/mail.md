@@ -14,7 +14,12 @@ Plan gratis al 13/12/2026: 3.000 mails por mes y 100 por día.
    - `MAIL_REMITENTE`: por ejemplo `Estudio <avisos@avisos.tudominio.com.ar>`.
 6. En la app → **Configuración → Avisos por mail → Mandarme un mail de prueba**.
 
-## Cómo salen
+## Resumen semanal
+
+- Los lunes desde las 9, a los usuarios con rol contador: riesgo alto y medio, cambios de categoría, delegaciones sin verificar y comprobantes a revisar.
+- Si ese día no se pudo mandar, sale al siguiente. La primera vez sale apenas queda configurado.
+
+## Cómo salen los avisos de tope
 
 - Se revisa toda la cartera una vez por día, desde las 9 (hora de Argentina), con el cron de Supabase.
 - Van a los usuarios con rol contador y al mail cargado en la ficha del cliente.
