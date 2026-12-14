@@ -65,6 +65,16 @@ export class Wsfe {
     return { app: d.AppServer, db: d.DbServer, auth: d.AuthServer };
   }
 
+  /**
+   * Vencimiento del pase (ticket del WSAA) guardado. Las delegaciones que ve la app son las
+   * que había cuando se emitió: una nueva recién aparece con el pase siguiente.
+   */
+  async paseVence(): Promise<Date | null> {
+    const { ambiente, cuitRepresentante: cuit, tickets } = this.config;
+    const t = await tickets.leer({ ambiente, cuit, servicio: 'wsfe' });
+    return t ? new Date(t.expiracion) : null;
+  }
+
   /** Puntos de venta habilitados para web services del CUIT representado. */
   async puntosDeVenta(cuit: string) {
     const r = await this.llamarAutenticado('FEParamGetPtosVenta', cuit, '');

@@ -170,9 +170,18 @@ describe('clientes', () => {
     arca.delegado = false;
     const r = await verificarDelegacion(db, arca, clienteId);
     expect(r.estado).toBe('error');
-    expect(r.detalle).toMatch(/no delegó/);
+    expect(r.detalle).toMatch(/no muestra la delegación/);
+    expect(r.detalle).not.toMatch(/volvé a verificar/);
     const [c] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
     expect(c!.delegacionEstado).toBe('error');
+  });
+
+  it('si el pase de ARCA sigue vigente, dice desde cuándo reintentar', async () => {
+    arca.delegado = false;
+    // 14/12/2099 03:42 de Argentina.
+    const conPase = Object.assign(arca, { paseVence: async () => new Date('2099-12-14T06:42:00Z') });
+    const r = await verificarDelegacion(db, conPase, clienteId);
+    expect(r.detalle).toContain('volvé a verificar después del 14/12 a las 03:42');
   });
 
   it('importa historial sin duplicar', async () => {

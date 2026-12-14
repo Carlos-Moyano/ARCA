@@ -8,6 +8,14 @@ import { TIPO_CBTE } from './arca/wsfe';
 import type { ServicioFacturacion } from './facturacion/emision';
 import type { FilaMisComprobantes } from './facturacion/mis-comprobantes';
 
+/** Ej.: "14/12 a las 03:42", hora de Argentina. */
+function diaYHora(fecha: Date): string {
+  const zona = 'America/Argentina/Cordoba';
+  const dia = new Intl.DateTimeFormat('es-AR', { timeZone: zona, day: '2-digit', month: '2-digit' }).format(fecha);
+  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(fecha);
+  return `${dia} a las ${hora}`;
+}
+
 const opcional = z.string().trim().max(300).optional().transform((v) => v || null);
 const cantidadOpcional = z
   .union([z.literal(''), z.coerce.number().min(0, 'No puede ser negativo').max(1e11)])
@@ -63,7 +71,7 @@ export async function actualizarCliente(db: Db, id: number, datos: DatosCliente,
  * Verifica que el cliente delegó la facturación electrónica a nuestro CUIT y que su
  * punto de venta para web services existe. No emite nada.
  */
-export async function verificarDelegacion(db: Db, wsfe: ServicioFacturacion & { puntosDeVenta(cuit: string): Promise<{ numero: number; bloqueado: boolean; fechaBaja: string | null }[]> }, clienteId: number) {
+export async function verificarDelegacion(db: Db, wsfe: ServicioFacturacion & { puntosDeVenta(cuit: string): Promise<{ numero: number; bloqueado: boolean; fechaBaja: string | null }[]>; paseVence?(): Promise<Date | null> }, clienteId: number) {
   const [c] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
   if (!c) throw new Error('Cliente inexistente');
   let estado: 'ok' | 'error' = 'ok';
@@ -92,9 +100,15 @@ export async function verificarDelegacion(db: Db, wsfe: ServicioFacturacion & { 
   } catch (e) {
     estado = 'error';
     const msg = (e as Error).message ?? String(e);
-    detalle = /no autorizado|notAuthorized|600|ValidacionDeToken/i.test(msg)
-      ? `El cliente todavía no delegó "Facturación Electrónica" a nuestro CUIT (${msg}).`
-      : `No se pudo verificar: ${msg}`;
+    if (/no autorizado|notAuthorized|600|ValidacionDeToken/i.test(msg)) {
+      detalle = `ARCA no muestra la delegación de "Facturación Electrónica" a nuestro CUIT (${msg}).`;
+      const vence = await wsfe.paseVence?.();
+      if (vence && vence.getTime() > Date.now()) {
+        detalle += ` Si ya está cargada, la app recién la va a ver cuando renueve su pase de ARCA: volvé a verificar después del ${diaYHora(vence)}.`;
+      }
+    } else {
+      detalle = `No se pudo verificar: ${msg}`;
+    }
   }
   await db
     .update(clientes)

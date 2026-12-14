@@ -27,6 +27,8 @@ _Actualizado: 13/12/2026._
 
 El computador fiscal ya quedó asignado (13/12/2026). El cliente delega a Carlos como persona física y Carlos, desde su Administrador de Relaciones, elige al cliente como **Representado** y asigna el computador fiscal (pasos en `despliegue.md`, sección 6). No hace falta rehacer nada desde la cuenta del cliente.
 
+ARCA confirmó que la autorización ya existe (al intentar cargarla de nuevo). La app puede seguir sin verla hasta que renueve su pase (dura 12 h); el mensaje de la verificación dice desde qué hora reintentar.
+
 Falta confirmar: **Verificar ahora** en la app ("Delegación OK") y que el cliente tenga su punto de venta para web services.
 
 ## Pendiente de la Fase 1
