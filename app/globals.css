@@ -44,6 +44,10 @@ button, .boton { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1
 button.secundario, .boton.secundario { background: #fff; color: var(--primario); }
 button:disabled { opacity: 0.6; cursor: default; }
 
+a.filtro { color: inherit; margin-bottom: 0; }
+a.filtro:hover { text-decoration: none; border-color: var(--primario); }
+a.filtro.activo { border-color: var(--primario); box-shadow: 0 0 0 1px var(--primario); }
+
 .etiqueta { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .etiqueta.ok { background: #e3f4ea; color: var(--ok); }
 .etiqueta.alerta { background: #fdf3e1; color: var(--alerta); }

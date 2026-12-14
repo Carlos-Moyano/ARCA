@@ -4,7 +4,8 @@
  * Entrar con prueba@example.test / solo-para-desarrollo-local
  */
 import { obtenerDb } from '../lib/db/index';
-import { comprobantes, usuarios } from '../lib/db/schema';
+import { eq } from 'drizzle-orm';
+import { clientes, comprobantes, usuarios } from '../lib/db/schema';
 import { hashearClave } from '../lib/auth';
 import { crearCliente } from '../lib/clientes';
 import { sumarMeses } from '../lib/categorias/ficha';
@@ -38,6 +39,32 @@ async function main() {
       origen: 'importado' as const,
     })),
   );
+  // Más clientes para ver el tablero: [cuit, nombre, categoría, venta por mes, delegación].
+  const otros = [
+    ['20111111112', 'Cliente al límite', 'A', 950_000, 'ok'],
+    ['27222222228', 'Cliente tranquilo', 'D', 400_000, 'ok'],
+    ['20333333334', 'Cliente sin categoría', null, 100_000, 'error'],
+  ] as const;
+  for (const [cuit, nombre, categoria, porMes, delegacionEstado] of otros) {
+    const o = await crearCliente(db, { cuit, nombre, categoria: categoria ?? '', puntoVenta: 1 }, null);
+    await db.update(clientes).set({ delegacionEstado }).where(eq(clientes.id, o.id));
+    await db.insert(comprobantes).values(
+      Array.from({ length: 11 }, (_, i) => ({
+        clienteId: o.id,
+        tipo: 11,
+        puntoVenta: 1,
+        numero: i + 1,
+        fecha: `${sumarMeses(actual, i - 11)}10`,
+        concepto: 2,
+        docTipo: 99,
+        docNro: '0',
+        condicionIvaReceptor: 5,
+        importe: String(porMes),
+        estado: 'emitido' as const,
+        origen: 'importado' as const,
+      })),
+    );
+  }
   console.log(`Listo: cliente de prueba ${c.id}.`);
   process.exit(0);
 }

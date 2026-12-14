@@ -43,19 +43,31 @@ export async function comprobantesDeCliente(db: Db, clienteId: number, limite = 
     .limit(limite);
 }
 
-/** Facturación neta por mes (AAAAMM), desde una fecha AAAAMMDD. */
-export async function facturadoPorMes(db: Db, clienteId: number, desde: string) {
+/** Facturación neta por mes (AAAAMM) de cada cliente, desde una fecha AAAAMMDD. Sin clienteId, de todos. */
+export async function facturadoPorClienteYMes(db: Db, desde: string, clienteId?: number) {
   const filas = await db
-    .select({ fecha: comprobantes.fecha, tipo: comprobantes.tipo, importe: comprobantes.importe })
+    .select({ cliente: comprobantes.clienteId, fecha: comprobantes.fecha, tipo: comprobantes.tipo, importe: comprobantes.importe })
     .from(comprobantes)
-    .where(and(eq(comprobantes.clienteId, clienteId), eq(comprobantes.estado, 'emitido'), gte(comprobantes.fecha, desde)));
-  const porMes = new Map<string, number>();
+    .where(
+      and(
+        clienteId === undefined ? undefined : eq(comprobantes.clienteId, clienteId),
+        eq(comprobantes.estado, 'emitido'),
+        gte(comprobantes.fecha, desde),
+      ),
+    );
+  const porCliente = new Map<number, Map<string, number>>();
   for (const f of filas) {
+    let porMes = porCliente.get(f.cliente);
+    if (!porMes) porCliente.set(f.cliente, (porMes = new Map()));
     const mes = f.fecha.slice(0, 6);
     const importe = TIPOS_RESTAN.includes(f.tipo) ? -Number(f.importe) : Number(f.importe);
     porMes.set(mes, (porMes.get(mes) ?? 0) + importe);
   }
-  return porMes;
+  return porCliente;
+}
+
+export async function facturadoPorMes(db: Db, clienteId: number, desde: string) {
+  return (await facturadoPorClienteYMes(db, desde, clienteId)).get(clienteId) ?? new Map<string, number>();
 }
 
 export async function facturadoDoceMeses(db: Db, clienteId: number) {

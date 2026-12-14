@@ -43,7 +43,8 @@ Falta confirmar: **Verificar ahora** en la app ("Delegación OK") y que el clien
 - Ficha del cliente: % del tope, proyección, próxima recategorización y cuota estimada, con superficie, energía y alquileres cargados a mano (`lib/categorias/ficha.ts`, migración `0001`). Falta que Carlos confirme el período que se evalúa: en febrero, enero a diciembre; en agosto, julio a junio.
 - Para verla en local con datos inventados: `npx tsx scripts/datos-de-prueba.ts` y `npm run dev`.
 - Alertas al 75, 90 y 100% del tope por mail, al contador y al cliente (`lib/categorias/alertas.ts`, `lib/mail.ts`, migración `0002`). Se envían con Resend, una vez por día desde las 9, a través del cron. **Falta configurar la cuenta y el dominio** (`mail.md`) y probar un envío real.
-- Sigue: tablero de cartera (semáforo y filtros).
+- Tablero de cartera en la pantalla de inicio: semáforo, orden por riesgo o nombre y filtros (`lib/categorias/tablero.ts`).
+- Sigue: resumen semanal por mail al contador.
 
 ## Cómo correr en local
 
