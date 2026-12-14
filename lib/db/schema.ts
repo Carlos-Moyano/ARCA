@@ -192,9 +192,45 @@ export const conexionesMp = pgTable('conexiones_mp', {
   /** Cuándo se avisó que se cayó. */
   avisado: timestamp('avisado', { withTimezone: true }),
   conectado: timestamp('conectado', { withTimezone: true }).notNull().defaultNow(),
+  /** Hasta cuándo se importaron sus movimientos. */
+  importado: timestamp('importado', { withTimezone: true }),
 });
 
+export type TipoCobro = 'qr' | 'point' | 'link' | 'transferencia' | 'otro';
+export type EstadoMovimiento = 'pendiente' | 'venta' | 'no_venta';
+
+/** Cada acreditación en el Mercado Pago de un cliente. */
+export const movimientos = pgTable(
+  'movimientos',
+  {
+    id: serial('id').primaryKey(),
+    clienteId: integer('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    /** Id del pago en Mercado Pago. */
+    mpId: text('mp_id').notNull(),
+    fecha: timestamp('fecha', { withTimezone: true }).notNull(),
+    tipo: text('tipo').$type<TipoCobro>().notNull(),
+    bruto: numeric('bruto', { precision: 14, scale: 2 }).notNull(),
+    comisiones: numeric('comisiones', { precision: 14, scale: 2 }).notNull(),
+    neto: numeric('neto', { precision: 14, scale: 2 }).notNull(),
+    devuelto: numeric('devuelto', { precision: 14, scale: 2 }).notNull(),
+    pagadorDoc: text('pagador_doc'),
+    pagadorNombre: text('pagador_nombre'),
+    pagadorEmail: text('pagador_email'),
+    descripcion: text('descripcion'),
+    /** Estado en Mercado Pago: approved, refunded, charged_back... */
+    estadoMp: text('estado_mp').notNull(),
+    estado: text('estado').$type<EstadoMovimiento>().notNull(),
+    motivo: text('motivo'),
+    creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
+    actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('movimientos_unico').on(t.clienteId, t.mpId), index('movimientos_cliente_fecha').on(t.clienteId, t.fecha)],
+);
+
 export type ConexionMp = typeof conexionesMp.$inferSelect;
+export type Movimiento = typeof movimientos.$inferSelect;
 export type Cliente = typeof clientes.$inferSelect;
 export type Comprobante = typeof comprobantes.$inferSelect;
 export type Usuario = typeof usuarios.$inferSelect;

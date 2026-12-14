@@ -31,8 +31,17 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - **Desconectar** borra los permisos de la app. Para revocar la autorización también en Mercado Pago, el cliente la
   quita desde su cuenta.
 
-## Sin comprobar todavía
+## Importación de movimientos
 
-- Que el permiso de un cliente deje ver las transferencias (en la Fase 0 se probó con una cuenta y clave propias).
-  Se comprueba con **Probar lectura**, y define cómo sigue la importación.
-- Que Mercado Pago informe el documento de la cuenta conectada.
+- El cron barre cada cuenta conectada como mucho una vez por hora (la primera vez, los últimos 30 días). También con
+  **Ver cobros → Actualizar ahora**.
+- Se guarda solo lo que entra. No se guardan los pagos del cliente ni los movimientos entre sus reservas.
+- Propuesta inicial: remitente con el CUIT o DNI del cliente = cuenta propia; QR, Point y link = venta; transferencias y
+  lo demás = a confirmar.
+
+## Comprobado y por comprobar
+
+- El permiso de un cliente deja ver sus transferencias (14/12/2026).
+- Falta ver cómo llegan los cobros con QR, Point y link: ese cliente no tenía. Si salen como "Otro", ajustar
+  `tipoDeCobro`.
+- Falta comprobar que la búsqueda por fecha de modificación (la que trae devoluciones) funcione contra Mercado Pago.

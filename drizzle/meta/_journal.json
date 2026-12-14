@@ -43,6 +43,13 @@
       "when": 1797286435838,
       "tag": "0005_facturacion_por_fuera",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797290984768,
+      "tag": "0006_movimientos",
+      "breakpoints": true
     }
   ]
 }

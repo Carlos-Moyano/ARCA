@@ -1,0 +1,127 @@
+/**
+ * Importa las acreditaciones de Mercado Pago de cada cliente y les propone si son venta. No se
+ * guarda lo que sale de la cuenta ni lo que se mueve entre sus reservas. Ver docs/mercadopago.md.
+ */
+import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import type { Db } from '../db/index';
+import { clientes, conexionesMp, movimientos, type EstadoMovimiento, type TipoCobro } from '../db/schema';
+import { direccion, MercadoPago } from './client';
+import { documentoCorresponde, tokenDe, type ConfigMp } from './conexion';
+
+const DIA_MS = 86_400_000;
+/** La primera importación trae un mes: lo anterior ya no se puede facturar con su fecha. */
+const DIAS_INICIALES = 30;
+
+export type BuscadorDePagos = Pick<MercadoPago, 'buscarPagos'>;
+
+export function tipoDeCobro(p: any): TipoCobro {
+  const canal = p.point_of_interaction?.type;
+  if (p.operation_type === 'pos_payment' || canal === 'POINT') return 'point';
+  if (p.operation_type === 'money_transfer' || p.operation_type === 'account_fund') return 'transferencia';
+  if (p.operation_type === 'regular_payment' && canal === 'INSTORE') return 'qr';
+  if (p.operation_type === 'regular_payment' && canal === 'CHECKOUT') return 'link';
+  return 'otro';
+}
+
+/** Lo que se propone de entrada; después se corrige a mano. */
+export function clasificar(tipo: TipoCobro, documentoPagador: string | undefined, cuit: string): { estado: EstadoMovimiento; motivo: string | null } {
+  if (documentoCorresponde(documentoPagador, cuit)) return { estado: 'no_venta', motivo: 'cuenta_propia' };
+  if (tipo === 'qr' || tipo === 'point' || tipo === 'link') return { estado: 'venta', motivo: null };
+  return { estado: 'pendiente', motivo: null };
+}
+
+export async function importarMovimientos(db: Db, clienteId: number, mp: BuscadorDePagos, ahora = new Date()) {
+  const [fila] = await db
+    .select({ cuit: clientes.cuit, mpUserId: conexionesMp.mpUserId, importado: conexionesMp.importado })
+    .from(conexionesMp)
+    .innerJoin(clientes, eq(clientes.id, conexionesMp.clienteId))
+    .where(eq(conexionesMp.clienteId, clienteId));
+  if (!fila) throw new Error('El cliente no tiene Mercado Pago conectado');
+
+  // Después de la primera vez se pide por fecha de modificación, que incluye las devoluciones.
+  const desde = new Date(fila.importado ? fila.importado.getTime() - DIA_MS : ahora.getTime() - DIAS_INICIALES * DIA_MS);
+  const pagos = await mp.buscarPagos(desde, ahora, 10_000, fila.importado ? 'date_last_updated' : 'date_created');
+
+  let nuevos = 0;
+  for (const p of pagos) {
+    if (direccion(p, Number(fila.mpUserId)) !== 'entrante') continue;
+    const mpId = String(p.id);
+    const cambiante = {
+      estadoMp: String(p.status),
+      devuelto: Number(p.transaction_amount_refunded ?? 0).toFixed(2),
+      comisiones: (p.fee_details ?? [])
+        .filter((f: any) => f.fee_payer !== 'payer')
+        .reduce((s: number, f: any) => s + Number(f.amount ?? 0), 0)
+        .toFixed(2),
+      neto: Number(p.transaction_details?.net_received_amount ?? p.transaction_amount).toFixed(2),
+      actualizado: ahora,
+    };
+    if (p.status !== 'approved') {
+      // Solo interesa si ya estaba guardado y ahora se devolvió o se desconoció.
+      await db.update(movimientos).set(cambiante).where(and(eq(movimientos.clienteId, clienteId), eq(movimientos.mpId, mpId)));
+      continue;
+    }
+    const tipo = tipoDeCobro(p);
+    const documento = p.payer?.identification?.number ? String(p.payer.identification.number) : undefined;
+    // Al recibir por CVU, el resto de los datos del "pagador" son los de la propia cuenta.
+    const porCvu = p.operation_type === 'account_fund';
+    const nombre = porCvu ? '' : [p.payer?.first_name, p.payer?.last_name].filter(Boolean).join(' ');
+    const [insertado] = await db
+      .insert(movimientos)
+      .values({
+        clienteId,
+        mpId,
+        fecha: new Date(p.date_approved ?? p.date_created),
+        tipo,
+        bruto: Number(p.transaction_amount).toFixed(2),
+        pagadorDoc: documento ?? null,
+        pagadorNombre: nombre || null,
+        pagadorEmail: porCvu ? null : (p.payer?.email ?? null),
+        descripcion: p.description ?? null,
+        ...clasificar(tipo, documento, fila.cuit),
+        ...cambiante,
+      })
+      // Al repetirse no se toca la clasificación: puede estar corregida a mano.
+      .onConflictDoUpdate({ target: [movimientos.clienteId, movimientos.mpId], set: cambiante })
+      .returning({ creado: sql<boolean>`xmax = 0` });
+    if (insertado?.creado) nuevos++;
+  }
+  await db.update(conexionesMp).set({ importado: ahora }).where(eq(conexionesMp.clienteId, clienteId));
+  return { nuevos };
+}
+
+/** Lo llama el cron: cada cuenta conectada se barre como mucho una vez por hora. */
+export async function importarPendientes(
+  db: Db,
+  config: ConfigMp,
+  ahora = new Date(),
+  crearMp: (token: string) => BuscadorDePagos = (token) => new MercadoPago(token),
+) {
+  const pendientes = await db
+    .select({ conexion: conexionesMp })
+    .from(conexionesMp)
+    .innerJoin(clientes, eq(clientes.id, conexionesMp.clienteId))
+    .where(
+      and(
+        eq(conexionesMp.estado, 'ok'),
+        eq(clientes.activo, true),
+        or(isNull(conexionesMp.importado), lt(conexionesMp.importado, new Date(ahora.getTime() - 3_600_000))),
+      ),
+    )
+    // Las nunca importadas, primero.
+    .orderBy(sql`${conexionesMp.importado} asc nulls first`)
+    .limit(10);
+
+  const resultado = { cuentas: 0, nuevos: 0, fallidas: 0 };
+  for (const { conexion } of pendientes) {
+    try {
+      const r = await importarMovimientos(db, conexion.clienteId, crearMp(tokenDe(conexion, config)), ahora);
+      resultado.cuentas++;
+      resultado.nuevos += r.nuevos;
+    } catch (e) {
+      resultado.fallidas++;
+      console.error(`No se pudieron importar los movimientos del cliente ${conexion.clienteId}: ${(e as Error).message}`);
+    }
+  }
+  return resultado;
+}

@@ -64,6 +64,12 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 - Se suben los .zip tal como bajan de ARCA, de varios clientes juntos, desde el tablero o la ficha
   (`lib/facturacion/archivos-arca.ts`): el CUIT y la fecha salen del nombre.
 
+## Fase 3, punto 2: importación de movimientos
+
+- `lib/mercadopago/movimientos.ts`, tabla `movimientos` (migración `0006`), pantalla **Ver cobros** por cliente.
+- Sin webhooks todavía: barrido por cron cada hora. Los webhooks quedan para sumar el tiempo real.
+- Sigue: reglas configurables por cliente (punto 3) y bandeja diaria (punto 4).
+
 ## Cómo correr en local
 
 ```bash

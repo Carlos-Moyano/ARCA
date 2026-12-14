@@ -19,14 +19,19 @@ export class MercadoPago {
    * Pagos de la cuenta entre dos fechas (por fecha de creación), paginados.
    * Devuelve los objetos tal cual los entrega la API.
    */
-  async buscarPagos(desde: Date, hasta: Date, maximo = 5000): Promise<any[]> {
+  async buscarPagos(
+    desde: Date,
+    hasta: Date,
+    maximo = 5000,
+    campo: 'date_created' | 'date_last_updated' = 'date_created',
+  ): Promise<any[]> {
     const resultados: any[] = [];
     const limite = 100;
     for (let offset = 0; offset < maximo; offset += limite) {
       const params = new URLSearchParams({
         sort: 'date_created',
         criteria: 'desc',
-        range: 'date_created',
+        range: campo,
         begin_date: desde.toISOString(),
         end_date: hasta.toISOString(),
         limit: String(limite),
@@ -105,6 +110,8 @@ export function direccion(p: any, miId?: number): 'entrante' | 'saliente' | 'int
   if (miId === undefined) return '?';
   const cobrador = Number(p.collector_id ?? p.collector?.id);
   const pagador = Number(p.payer?.id);
+  // Lo recibido por CVU desde un banco u otra billetera figura con la propia cuenta como pagadora.
+  if (cobrador === miId && p.operation_type === 'account_fund' && p.payment_type_id === 'bank_transfer') return 'entrante';
   if (cobrador === miId && pagador === miId) return 'interno';
   if (cobrador === miId) return 'entrante';
   if (Number.isFinite(cobrador)) return 'saliente';

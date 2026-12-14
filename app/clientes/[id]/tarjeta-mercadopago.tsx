@@ -44,6 +44,7 @@ export function TarjetaMercadoPago({ clienteId, conexion, estudio }: { clienteId
         ))}
       {conexion && (
         <div className="fila" style={{ marginTop: 12 }}>
+          {estudio && <Link href={`/clientes/${clienteId}/cobros`}>Ver cobros</Link>}
           {estudio && conectada && <Link href={`/clientes/${clienteId}/mercadopago`}>Probar lectura de movimientos</Link>}
           <form action={desconectarMpAccion.bind(null, clienteId)}>
             <button type="submit" className="secundario">
