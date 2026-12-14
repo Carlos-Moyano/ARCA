@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en otra sesión)
 
-_Actualizado: 13/12/2026._
+_Actualizado: 14/12/2026._
 
 ## Documentos
 
@@ -23,17 +23,17 @@ _Actualizado: 13/12/2026._
 - Fase 1 (base): login y primer usuario, clientes (alta desde el padrón de ARCA), verificación de delegación, emisión de Factura C / NC C con cola a prueba de cortes, PDF con QR, importación de Mis Comprobantes, configuración, página pública de instrucciones de delegación (`/ayuda/delegacion`), cron por Supabase (`supabase/cron.sql`).
 - Publicada en Render con Supabase; certificado de producción cargado; cron configurado.
 
-## En curso: delegación del primer cliente real
+## Delegación del primer cliente real
 
 El computador fiscal ya quedó asignado (13/12/2026). El cliente delega a Carlos como persona física y Carlos, desde su Administrador de Relaciones, elige al cliente como **Representado** y asigna el computador fiscal (pasos en `despliegue.md`, sección 6). No hace falta rehacer nada desde la cuenta del cliente.
 
 ARCA confirmó que la autorización ya existe (al intentar cargarla de nuevo). La app puede seguir sin verla hasta que renueve su pase (dura 12 h); el mensaje de la verificación dice desde qué hora reintentar.
 
-Falta confirmar: **Verificar ahora** en la app ("Delegación OK") y que el cliente tenga su punto de venta para web services.
+La delegación quedó en OK (confirmado por Carlos el 14/12/2026). Falta emitir la primera factura real desde la app.
 
 ## Pendiente de la Fase 1
 
-- Envío de la factura por mail al comprador (se hará junto con los avisos de la Fase 2).
+- Envío de la factura por mail al comprador y domicilio del comprador sobre el límite de consumidor final: código hecho (`lib/facturacion/envio.ts`, migración `0003`), probado con envíos simulados. Falta publicarlo y probar un envío real de factura. El límite se carga en Configuración.
 - Capturas de pantalla en las instrucciones para el cliente (`/ayuda/delegacion`).
 - Crear la rama `main` y apuntar Render a ella.
 
@@ -42,11 +42,11 @@ Falta confirmar: **Verificar ahora** en la app ("Delegación OK") y que el clien
 - Tabla de topes versionada: `lib/categorias/escalas.ts` (agosto 2026) y procedimiento en `escalas.md`. Vive en el código, no en la base. Probada: `npm test` y `npm run typecheck` pasan.
 - Ficha del cliente: % del tope, proyección, próxima recategorización y cuota estimada, con superficie, energía y alquileres cargados a mano (`lib/categorias/ficha.ts`, migración `0001`). Falta que Carlos confirme el período que se evalúa: en febrero, enero a diciembre; en agosto, julio a junio.
 - Para verla en local con datos inventados: `npx tsx scripts/datos-de-prueba.ts` y `npm run dev`.
-- Alertas al 75, 90 y 100% del tope por mail, al contador y al cliente (`lib/categorias/alertas.ts`, `lib/mail.ts`, migración `0002`). Se envían con Resend, una vez por día desde las 9, a través del cron. **Falta configurar la cuenta y el dominio** (`mail.md`) y probar un envío real.
+- Alertas al 75, 90 y 100% del tope por mail, al contador y al cliente (`lib/categorias/alertas.ts`, `lib/mail.ts`, migración `0002`). Se envían con Resend, una vez por día desde las 9, a través del cron. Resend quedó configurado el 14/12/2026 (subdominio verificado, DNS en Cloudflare) y llegó el mail de prueba.
 - Tablero de cartera en la pantalla de inicio: semáforo, orden por riesgo o nombre y filtros (`lib/categorias/tablero.ts`).
 - Resumen semanal de la cartera por mail al contador, los lunes (`lib/categorias/resumen.ts`).
 
-Con esto el código de la Fase 2 está completo. Quedan por configurar Resend y publicar. Sigue en el plan: Fase 3 (Mercado Pago).
+Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la Fase 1 y después la Fase 3 (Mercado Pago).
 
 ## Cómo correr en local
 

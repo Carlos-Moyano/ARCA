@@ -34,11 +34,12 @@ export function FormularioFactura({
 }) {
   const [tipo, setTipo] = useState('11');
   const [docTipo, setDocTipo] = useState('99');
+  const [condicion, setCondicion] = useState('5');
   const [concepto, setConcepto] = useState(String(conceptoPorDefecto));
   const [importe, setImporte] = useState('');
   const conServicios = concepto !== '1';
   const consumidorFinal = docTipo === '99';
-  const superaLimite = consumidorFinal && limiteConsumidorFinal !== null && Number(importe) >= limiteConsumidorFinal;
+  const superaLimite = condicion === '5' && limiteConsumidorFinal !== null && Number(importe) >= limiteConsumidorFinal;
 
   return (
     <form action={accion}>
@@ -81,7 +82,14 @@ export function FormularioFactura({
         </label>
         <label>
           Receptor
-          <select name="docTipo" value={docTipo} onChange={(e) => setDocTipo(e.target.value)}>
+          <select
+            name="docTipo"
+            value={docTipo}
+            onChange={(e) => {
+              setDocTipo(e.target.value);
+              setCondicion(e.target.value === '80' ? '1' : '5');
+            }}
+          >
             <option value="99">Consumidor final sin identificar</option>
             <option value="96">Con DNI</option>
             <option value="80">Con CUIT</option>
@@ -97,11 +105,15 @@ export function FormularioFactura({
               Nombre / razón social
               <input name="receptorNombre" required />
             </label>
+            <label>
+              Domicilio del comprador
+              <input name="receptorDomicilio" required={superaLimite} maxLength={200} />
+            </label>
           </>
         )}
         <label>
           Condición frente al IVA del receptor
-          <select name="condicionIvaReceptor" key={docTipo} defaultValue={docTipo === '80' ? '1' : '5'}>
+          <select name="condicionIvaReceptor" value={condicion} onChange={(e) => setCondicion(e.target.value)}>
             {consumidorFinal ? (
               <option value="5">Consumidor final</option>
             ) : (
@@ -113,6 +125,10 @@ export function FormularioFactura({
               </>
             )}
           </select>
+        </label>
+        <label>
+          Mail del comprador (opcional, le llega el PDF)
+          <input name="receptorEmail" type="email" />
         </label>
         {conServicios && (
           <>
@@ -137,7 +153,7 @@ export function FormularioFactura({
       </div>
       {superaLimite && (
         <div className="aviso error" style={{ marginTop: 12 }}>
-          Este importe supera el límite para consumidor final sin identificar: cargá DNI o CUIT.
+          Este importe supera el límite para consumidor final sin identificar: cargá DNI o CUIT, nombre y domicilio.
         </div>
       )}
       <div style={{ marginTop: 16 }}>

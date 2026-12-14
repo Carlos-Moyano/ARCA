@@ -22,6 +22,9 @@ export async function generarPdf(c: Comprobante, cliente: Cliente): Promise<Uint
 
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${NOMBRE_TIPO[c.tipo] ?? 'Comprobante'} C ${numeroCompleto(c)}`);
+  // Fechas fijas: el mismo comprobante da siempre el mismo archivo (lo necesita el reintento del mail).
+  pdf.setCreationDate(c.emitido ?? c.creado);
+  pdf.setModificationDate(c.emitido ?? c.creado);
   const pagina = pdf.addPage([595.28, 841.89]); // A4
   const normal = await pdf.embedFont(StandardFonts.Helvetica);
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -55,9 +58,10 @@ export async function generarPdf(c: Comprobante, cliente: Cliente): Promise<Uint
   // Receptor
   pagina.drawRectangle({ x: m, y: 570, width: width - 2 * m, height: 60, borderWidth: 1, borderColor: rgb(0, 0, 0) });
   const doc = c.docTipo === 99 ? 'Consumidor final' : `${NOMBRE_DOC[c.docTipo] ?? 'Doc.'}: ${c.docTipo === 80 || c.docTipo === 86 ? formatearCuit(c.docNro) : c.docNro}`;
-  t(doc, m + 10, 610, 9);
-  t(`Apellido y nombre / Razón social: ${c.receptorNombre ?? '-'}`, m + 10, 595, 9, false, width - 2 * m - 20);
-  t(`Condición frente al IVA: ${NOMBRE_CONDICION[c.condicionIvaReceptor] ?? c.condicionIvaReceptor}`, m + 10, 580, 9);
+  t(doc, m + 10, 616, 9);
+  t(`Apellido y nombre / Razón social: ${c.receptorNombre ?? '-'}`, m + 10, 603, 9, false, width - 2 * m - 20);
+  t(`Domicilio: ${c.receptorDomicilio ?? '-'}`, m + 10, 590, 9, false, width - 2 * m - 20);
+  t(`Condición frente al IVA: ${NOMBRE_CONDICION[c.condicionIvaReceptor] ?? c.condicionIvaReceptor}`, m + 10, 577, 9);
 
   // Detalle
   pagina.drawRectangle({ x: m, y: 540, width: width - 2 * m, height: 20, color: rgb(0.9, 0.9, 0.9) });

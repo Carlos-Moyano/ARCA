@@ -17,6 +17,12 @@ export const esquemaComprobante = z
     docTipo: z.coerce.number().int(),
     docNro: z.string().trim().default('0'),
     receptorNombre: z.string().trim().max(200).optional(),
+    receptorDomicilio: z.string().trim().max(200).optional(),
+    receptorEmail: z
+      .string()
+      .trim()
+      .refine((m) => !m || z.email().safeParse(m).success, 'El mail del comprador no es válido')
+      .optional(),
     condicionIvaReceptor: z.coerce.number().int(),
     importe: z.coerce.number().positive('El importe tiene que ser mayor a cero').max(1e12),
     descripcion: z.string().trim().max(500).optional(),
@@ -61,9 +67,10 @@ export async function crearComprobante(db: Db, datos: DatosComprobante, usuarioI
   if (!cliente) throw new Error('Cliente inexistente');
   if (!cliente.puntoVenta) throw new Error('El cliente no tiene punto de venta configurado');
 
-  if (v.docTipo === TIPO_DOC.consumidorFinal) {
+  if (v.condicionIvaReceptor === CONDICION_IVA.consumidorFinal) {
     const limite = await limiteConsumidorFinal(db);
-    if (limite !== null && v.importe >= limite) {
+    const identificado = v.docTipo !== TIPO_DOC.consumidorFinal && v.receptorNombre && v.receptorDomicilio;
+    if (limite !== null && v.importe >= limite && !identificado) {
       throw new Error(
         `A partir de $${limite.toLocaleString('es-AR')} hay que identificar al consumidor final (DNI, nombre y domicilio)`,
       );
@@ -82,6 +89,8 @@ export async function crearComprobante(db: Db, datos: DatosComprobante, usuarioI
       docTipo: v.docTipo,
       docNro: v.docTipo === TIPO_DOC.consumidorFinal ? '0' : v.docNro.replace(/\D/g, ''),
       receptorNombre: v.receptorNombre || null,
+      receptorDomicilio: v.receptorDomicilio || null,
+      receptorEmail: v.receptorEmail || null,
       condicionIvaReceptor: v.condicionIvaReceptor,
       importe: v.importe.toFixed(2),
       descripcion: v.descripcion || null,

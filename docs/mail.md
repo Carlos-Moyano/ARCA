@@ -14,6 +14,12 @@ Plan gratis al 13/12/2026: 3.000 mails por mes y 100 por día.
    - `MAIL_REMITENTE`: por ejemplo `Estudio <avisos@avisos.tudominio.com.ar>`.
 6. En la app → **Configuración → Avisos por mail → Mandarme un mail de prueba**.
 
+## Facturas al comprador
+
+- Si al emitir se carga el mail del comprador, le llega el PDF. Las respuestas van al mail cargado en la ficha del cliente.
+- Si falla o la emisión quedó en cola, lo reintenta el cron (hasta 5 veces, solo comprobantes de los últimos 7 días).
+- Desde la lista de comprobantes se puede enviar o reenviar a cualquier dirección.
+
 ## Resumen semanal
 
 - Los lunes desde las 9, a los usuarios con rol contador: riesgo alto y medio, cambios de categoría, delegaciones sin verificar y comprobantes a revisar.

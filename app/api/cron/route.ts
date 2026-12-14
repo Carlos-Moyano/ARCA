@@ -5,11 +5,12 @@ import { wsfeDeLaApp } from '../../../lib/arca/servicio';
 import { avisosDelDia } from '../../../lib/categorias/alertas';
 import { enviadorDeMail } from '../../../lib/mail';
 import { resumenDeLaSemana } from '../../../lib/categorias/resumen';
+import { enviarFacturasPendientes } from '../../../lib/facturacion/envio';
 
 /**
  * Tareas periódicas. Lo llama el cron de Supabase (pg_cron + pg_net) cada pocos minutos con
- * el encabezado Authorization: Bearer <CRON_SECRET>. Procesa la cola de emisión, manda una vez
- * por día los avisos de tope y una vez por semana el resumen de la cartera.
+ * el encabezado Authorization: Bearer <CRON_SECRET>. Procesa la cola de emisión, manda las facturas
+ * que esperan envío, una vez por día los avisos de tope y una vez por semana el resumen de la cartera.
  */
 export async function POST(req: Request) {
   const secreto = process.env.CRON_SECRET;
@@ -22,8 +23,9 @@ export async function POST(req: Request) {
   // Primero la cola, para que los avisos cuenten lo que se acaba de emitir.
   const cola = wsfe ? await procesarCola(db, wsfe) : null;
   const enviar = enviadorDeMail();
+  const facturas = enviar ? await enviarFacturasPendientes(db, enviar) : null;
   const avisos = enviar ? await avisosDelDia(db, enviar) : null;
   const resumen = enviar ? await resumenDeLaSemana(db, enviar) : null;
-  if (!wsfe) return Response.json({ error: 'ARCA sin configurar', avisos, resumen }, { status: 503 });
-  return Response.json({ cola, avisos, resumen });
+  if (!wsfe) return Response.json({ error: 'ARCA sin configurar', facturas, avisos, resumen }, { status: 503 });
+  return Response.json({ cola, facturas, avisos, resumen });
 }

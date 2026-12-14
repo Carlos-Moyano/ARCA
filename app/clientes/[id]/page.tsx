@@ -18,6 +18,7 @@ import {
   actualizarClienteAccion,
   completarDesdePadronAccion,
   emitirAccion,
+  enviarComprobanteAccion,
   importarHistorialAccion,
   reintentarColaAccion,
   verificarDelegacionAccion,
@@ -167,9 +168,25 @@ export default async function DetalleCliente({
                   </td>
                   <td>
                     {c.estado === 'emitido' && c.origen !== 'importado' && (
-                      <a href={`/comprobantes/${c.id}/pdf`} target="_blank" rel="noreferrer">
-                        PDF
-                      </a>
+                      <>
+                        <a href={`/comprobantes/${c.id}/pdf`} target="_blank" rel="noreferrer">
+                          PDF
+                        </a>
+                        <details style={{ marginTop: 4 }}>
+                          <summary>{c.mailEnviado ? 'Enviado' : c.mailError ? 'Falló el mail' : 'Enviar por mail'}</summary>
+                          {c.mailError && (
+                            <div className="suave" style={{ fontSize: 12 }}>
+                              {c.mailError}
+                            </div>
+                          )}
+                          <form action={enviarComprobanteAccion.bind(null, id, c.id)} className="fila">
+                            <input name="email" type="email" required defaultValue={c.receptorEmail ?? ''} aria-label="Mail del comprador" />
+                            <button type="submit" className="secundario">
+                              {c.mailEnviado ? 'Reenviar' : 'Enviar'}
+                            </button>
+                          </form>
+                        </details>
+                      </>
                     )}
                   </td>
                 </tr>

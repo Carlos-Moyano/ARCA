@@ -8,6 +8,7 @@ export interface Mail {
   asunto: string;
   texto: string;
   responderA?: string[];
+  adjuntos?: { nombre: string; contenido: Uint8Array }[];
   /** Si se repite dentro de las 24 h, Resend no lo manda de nuevo. */
   claveIdempotencia?: string;
 }
@@ -27,7 +28,14 @@ export function enviadorDeMail(env: NodeJS.ProcessEnv = process.env): EnviarMail
         'Content-Type': 'application/json',
         ...(m.claveIdempotencia ? { 'Idempotency-Key': m.claveIdempotencia } : {}),
       },
-      body: JSON.stringify({ from: remitente, to: [m.para], subject: m.asunto, text: m.texto, reply_to: m.responderA }),
+      body: JSON.stringify({
+        from: remitente,
+        to: [m.para],
+        subject: m.asunto,
+        text: m.texto,
+        reply_to: m.responderA,
+        attachments: m.adjuntos?.map((a) => ({ filename: a.nombre, content: Buffer.from(a.contenido).toString('base64') })),
+      }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`Resend respondió ${res.status}: ${(await res.text()).slice(0, 300)}`);

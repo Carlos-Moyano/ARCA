@@ -151,7 +151,7 @@ describe('validaciones al crear', () => {
   it('exige identificar al consumidor final por encima del límite configurado', async () => {
     await db.insert(configuracion).values({ clave: CLAVE_LIMITE_CF, valor: 500000 });
     await expect(crearComprobante(db, factura(600000), null)).rejects.toThrow(/identificar/);
-    await expect(crearComprobante(db, { ...factura(600000), docTipo: 96, docNro: '30111222' }, null)).resolves.toBeTruthy();
+    await expect(crearComprobante(db, { ...factura(600000), docTipo: 96, docNro: '30111222', receptorNombre: 'Comprador', receptorDomicilio: 'Calle 1' }, null)).resolves.toBeTruthy();
   });
 
   it('rechaza CUIT de receptor inválido y servicios sin período', async () => {

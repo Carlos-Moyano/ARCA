@@ -84,6 +84,12 @@ export const comprobantes = pgTable(
     docTipo: integer('doc_tipo').notNull(),
     docNro: text('doc_nro').notNull(),
     receptorNombre: text('receptor_nombre'),
+    receptorDomicilio: text('receptor_domicilio'),
+    /** A dónde mandar el comprobante. Sin dato, no se manda. */
+    receptorEmail: text('receptor_email'),
+    mailEnviado: timestamp('mail_enviado', { withTimezone: true }),
+    mailIntentos: integer('mail_intentos').notNull().default(0),
+    mailError: text('mail_error'),
     condicionIvaReceptor: integer('condicion_iva_receptor').notNull(),
     importe: numeric('importe', { precision: 14, scale: 2 }).notNull(),
     descripcion: text('descripcion'),
