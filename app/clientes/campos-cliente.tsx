@@ -63,6 +63,10 @@ export function CamposCliente({ c }: { c?: Cliente }) {
         Email
         <input name="email" type="email" defaultValue={c?.email ?? ''} />
       </label>
+      <label>
+        Factura solo desde esta app
+        <input type="checkbox" name="soloDesdeApp" defaultChecked={c?.soloDesdeApp ?? false} />
+      </label>
       <label style={{ gridColumn: '1 / -1' }}>
         Notas internas
         <textarea name="notas" rows={2} defaultValue={c?.notas ?? ''} />

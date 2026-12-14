@@ -7,6 +7,7 @@ import { fechaArca } from '../lib/arca/wsfe';
 import { formatearCuit } from '../lib/cuit';
 import { fechaLegible, pesos } from '../lib/facturacion/pdf';
 import { EtiquetaDelegacion } from './componentes';
+import { SubirHistorial } from './historial/formulario';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,7 @@ const NOMBRE_FILTRO: Record<Filtro, string> = {
   recategorizan: 'Cambian de categoría',
   exclusion: 'Cerca de la exclusión',
   delegacion: 'Sin delegación verificada',
+  historial: 'Falta subir el CSV',
 };
 
 const direccion = (filtro: Filtro, orden: Orden) => {
@@ -62,6 +64,17 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
       </div>
 
       {conProblemas > 0 && <div className="aviso error">Hay {conProblemas} cliente(s) con comprobantes a revisar.</div>}
+
+      {filas.length > 0 && (
+        <details className="tarjeta" open={filtro === 'historial'}>
+          <summary>Subir archivos de Mis Comprobantes</summary>
+          <p className="suave">
+            Los .zip tal como los baja ARCA, de uno o varios clientes a la vez: cada uno va al cliente del CUIT que trae en
+            el nombre.
+          </p>
+          <SubirHistorial clienteId={null} />
+        </details>
+      )}
 
       <div className="tarjeta">
         {filas.length === 0 ? (
@@ -134,7 +147,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
             )}
             <p className="suave" style={{ marginBottom: 0 }}>
               Riesgo alto: 90% del tope o más, o quedaría excluido. Medio: 75% o más, sube de categoría o está cerca de la
-              exclusión. Cuenta solo lo emitido desde la app o importado.
+              exclusión. Cuenta lo emitido desde la app o por web services y lo cargado por CSV.
             </p>
           </>
         )}

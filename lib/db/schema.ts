@@ -62,6 +62,11 @@ export const clientes = pgTable('clientes', {
   notas: text('notas'),
   activo: boolean('activo').notNull().default(true),
   creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
+  /** No factura por fuera: no hace falta pedirle el CSV de Mis Comprobantes. */
+  soloDesdeApp: boolean('solo_desde_app').notNull().default(false),
+  csvImportado: timestamp('csv_importado', { withTimezone: true }),
+  /** Última vez que se buscó en ARCA lo facturado por otro sistema. */
+  arcaRevisado: timestamp('arca_revisado', { withTimezone: true }),
 });
 
 export const ESTADOS_COMPROBANTE = ['pendiente', 'emitiendo', 'emitido', 'rechazado', 'error'] as const;

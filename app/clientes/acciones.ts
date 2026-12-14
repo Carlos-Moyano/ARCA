@@ -5,13 +5,13 @@ import { revalidatePath } from 'next/cache';
 import { z, ZodError } from 'zod';
 import { obtenerDb } from '../../lib/db/index';
 import { exigirAccesoCliente, exigirUsuario } from '../../lib/web/sesion';
-import { actualizarCliente, crearCliente, importarHistorial, verificarDelegacion } from '../../lib/clientes';
+import { actualizarCliente, crearCliente, verificarDelegacion } from '../../lib/clientes';
 import { crearComprobante } from '../../lib/facturacion/nuevo-comprobante';
 import { procesarCola } from '../../lib/facturacion/emision';
-import { leerMisComprobantes } from '../../lib/facturacion/mis-comprobantes';
 import { configArca, wsfeDeLaApp } from '../../lib/arca/servicio';
 import { consultarPadron } from '../../lib/arca/padron';
 import { enviarComprobante, enviarFacturasPendientes } from '../../lib/facturacion/envio';
+import { sincronizarCliente } from '../../lib/facturacion/sincronizacion';
 import { enviadorDeMail } from '../../lib/mail';
 
 const SIN_ARCA = 'Falta el certificado de ARCA: cargalo en Configuración.';
@@ -134,6 +134,25 @@ export async function enviarComprobanteAccion(clienteId: number, comprobanteId: 
   volver(`/clientes/${clienteId}`, 'ok', 'Comprobante enviado');
 }
 
+export async function sincronizarArcaAccion(clienteId: number) {
+  await exigirUsuario(['contador', 'colaborador']);
+  const db = await obtenerDb();
+  const wsfe = await wsfeDeLaApp(db);
+  if (!wsfe) volver(`/clientes/${clienteId}`, 'error', SIN_ARCA);
+  let r: Awaited<ReturnType<typeof sincronizarCliente>>;
+  try {
+    r = await sincronizarCliente(db, wsfe, clienteId);
+  } catch (e) {
+    volver(`/clientes/${clienteId}`, 'error', `No se pudo consultar ARCA: ${mensajeDe(e)}`);
+  }
+  revalidatePath(`/clientes/${clienteId}`);
+  volver(
+    `/clientes/${clienteId}`,
+    'ok',
+    `Se trajeron ${r.nuevos} comprobantes de ARCA.${r.completo ? '' : ' Quedan más: se completan solos en los próximos minutos.'}`,
+  );
+}
+
 export async function reintentarColaAccion(clienteId: number) {
   await exigirAccesoCliente(clienteId);
   const db = await obtenerDb();
@@ -141,19 +160,6 @@ export async function reintentarColaAccion(clienteId: number) {
   if (!wsfe) volver(`/clientes/${clienteId}`, 'error', SIN_ARCA);
   const r = await procesarCola(db, wsfe);
   volver(`/clientes/${clienteId}`, 'ok', `Cola procesada: ${r.emitidos} emitidos, ${r.recuperados} recuperados, ${r.rechazados} rechazados, ${r.conError} con error.`);
-}
-
-export async function importarHistorialAccion(clienteId: number, form: FormData) {
-  const u = await exigirUsuario(['contador', 'colaborador']);
-  const archivo = form.get('archivo');
-  if (!(archivo instanceof File) || archivo.size === 0) volver(`/clientes/${clienteId}`, 'error', 'Elegí el archivo CSV de Mis Comprobantes');
-  if (archivo.size > 5_000_000) volver(`/clientes/${clienteId}`, 'error', 'El archivo es demasiado grande (máximo 5 MB)');
-  const { filas, errores } = leerMisComprobantes(await archivo.text());
-  if (!filas.length) volver(`/clientes/${clienteId}`, 'error', errores[0]?.mensaje ?? 'El archivo no tiene comprobantes');
-  const db = await obtenerDb();
-  const r = await importarHistorial(db, clienteId, filas, u.id);
-  const extra = errores.length ? ` ${errores.length} líneas no se pudieron leer (primera: línea ${errores[0]!.linea}, ${errores[0]!.mensaje}).` : '';
-  volver(`/clientes/${clienteId}`, 'ok', `Importados ${r.importados} comprobantes (${r.repetidos} ya estaban).${extra}`);
 }
 
 /** Alta rápida: con el CUIT, trae los datos del padrón de ARCA y crea el cliente. */

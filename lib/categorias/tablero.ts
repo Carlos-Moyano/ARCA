@@ -2,12 +2,13 @@
 import type { Db } from '../db/index';
 import { facturadoPorClienteYMes, tableroClientes } from '../consultas';
 import { CATEGORIAS, escalaVigente } from './escalas';
+import { faltaCsv, type DatosHistorial } from './historial';
 import { armarFicha, sumarMeses, type DatosFicha, type FacturadoPorMes } from './ficha';
 
 export const NIVELES = ['rojo', 'amarillo', 'gris', 'verde'] as const;
 export type Nivel = (typeof NIVELES)[number];
 
-export const FILTROS = ['todos', 'recategorizan', 'exclusion', 'delegacion'] as const;
+export const FILTROS = ['todos', 'recategorizan', 'exclusion', 'delegacion', 'historial'] as const;
 export type Filtro = (typeof FILTROS)[number];
 
 export const ORDENES = ['riesgo', 'nombre'] as const;
@@ -72,7 +73,7 @@ export async function cargarCartera(db: Db, hoy: string) {
 }
 
 export interface FilaTablero {
-  cliente: { nombre: string; delegacionEstado: string };
+  cliente: { nombre: string; delegacionEstado: string } & DatosHistorial;
   riesgo: Riesgo;
 }
 
@@ -81,6 +82,7 @@ const CUMPLE: Record<Filtro, (f: FilaTablero) => boolean> = {
   recategorizan: (f) => f.riesgo.nuevaCategoria !== null,
   exclusion: (f) => f.riesgo.cercaExclusion,
   delegacion: (f) => f.cliente.delegacionEstado !== 'ok',
+  historial: (f) => faltaCsv(f.cliente),
 };
 
 export function filtrar<T extends FilaTablero>(filas: readonly T[], filtro: Filtro): T[] {

@@ -16,13 +16,15 @@ import { CamposCliente } from '../campos-cliente';
 import { FormularioFactura } from './formulario-factura';
 import { TarjetaMercadoPago } from './tarjeta-mercadopago';
 import { conexionDe } from '../../../lib/mercadopago/conexion';
+import { faltaCsv } from '../../../lib/categorias/historial';
+import { SubirHistorial } from '../../historial/formulario';
 import {
   actualizarClienteAccion,
   completarDesdePadronAccion,
   emitirAccion,
   enviarComprobanteAccion,
-  importarHistorialAccion,
   reintentarColaAccion,
+  sincronizarArcaAccion,
   verificarDelegacionAccion,
 } from '../acciones';
 
@@ -71,6 +73,14 @@ export default async function DetalleCliente({
         <EtiquetaDelegacion estado={cliente.delegacionEstado} />
       </div>
       <Aviso ok={ok} error={error} />
+      {estudio && faltaCsv(cliente) && (
+        <div className="aviso info">
+          {cliente.csvImportado
+            ? `El último CSV de Mis Comprobantes se cargó el ${cliente.csvImportado.toLocaleDateString('es-AR')}.`
+            : 'Todavía no se cargó el CSV de Mis Comprobantes.'}{' '}
+          Si factura en Comprobantes en línea, los porcentajes del tope pueden estar dando de menos.
+        </div>
+      )}
 
       <div className="grilla" style={{ marginBottom: 20 }}>
         <div className="tarjeta">
@@ -203,17 +213,23 @@ export default async function DetalleCliente({
       {estudio && (
         <>
           <section className="tarjeta">
-            <h2>Importar historial (Mis Comprobantes)</h2>
+            <h2>Facturado por fuera de la app</h2>
             <p className="suave">
-              En ARCA → Mis Comprobantes → Emitidos, consultá los últimos 12 meses y descargá el CSV. Los comprobantes
-              repetidos se saltean.
+              Lo hecho con otro sistema por web services se trae solo una vez por día.
+              {cliente.arcaRevisado && ` Última revisión: ${cliente.arcaRevisado.toLocaleDateString('es-AR')}.`}
             </p>
-            <form action={importarHistorialAccion.bind(null, id)} className="fila">
-              <input type="file" name="archivo" accept=".csv,text/csv" required />
-              <button type="submit" className="secundario">
-                Importar
-              </button>
-            </form>
+            {cliente.delegacionEstado === 'ok' && (
+              <form action={sincronizarArcaAccion.bind(null, id)} style={{ marginBottom: 16 }}>
+                <button type="submit" className="secundario">
+                  Traer ahora desde ARCA
+                </button>
+              </form>
+            )}
+            <p className="suave">
+              Lo de <strong>Comprobantes en línea</strong> hay que subirlo: en ARCA → Mis Comprobantes → Emitidos, consultá
+              los últimos 12 meses y descargá el CSV. Subí el .zip tal como baja; los comprobantes repetidos se saltean.
+            </p>
+            <SubirHistorial clienteId={id} />
           </section>
 
           <details className="tarjeta">

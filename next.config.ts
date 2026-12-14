@@ -5,7 +5,8 @@ const config: NextConfig = {
   serverExternalPackages: ['@electric-sql/pglite', 'node-forge', 'postgres'],
   // No generar archivos de instrucciones para agentes en la raíz del proyecto.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  // Las descargas de Mis Comprobantes de varios clientes superan el límite de 1 MB por defecto.
+  experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: '6mb' } },
 };
 
 export default config;

@@ -6,6 +6,7 @@ import { avisosDelDia } from '../../../lib/categorias/alertas';
 import { enviadorDeMail } from '../../../lib/mail';
 import { resumenDeLaSemana } from '../../../lib/categorias/resumen';
 import { enviarFacturasPendientes } from '../../../lib/facturacion/envio';
+import { sincronizarPendientes } from '../../../lib/facturacion/sincronizacion';
 import { configMp, mantenimientoMp } from '../../../lib/mercadopago/conexion';
 
 /**
@@ -23,6 +24,8 @@ export async function POST(req: Request) {
   const wsfe = await wsfeDeLaApp(db);
   // Primero la cola, para que los avisos cuenten lo que se acaba de emitir.
   const cola = wsfe ? await procesarCola(db, wsfe) : null;
+  // Antes de los avisos, para que cuenten también lo facturado por fuera.
+  const historial = wsfe ? await sincronizarPendientes(db, wsfe) : null;
   const enviar = enviadorDeMail();
   const facturas = enviar ? await enviarFacturasPendientes(db, enviar) : null;
   const avisos = enviar ? await avisosDelDia(db, enviar) : null;
@@ -30,5 +33,5 @@ export async function POST(req: Request) {
   const mp = configMp();
   const mercadoPago = mp ? await mantenimientoMp(db, mp, enviar) : null;
   if (!wsfe) return Response.json({ error: 'ARCA sin configurar', facturas, avisos, resumen, mercadoPago }, { status: 503 });
-  return Response.json({ cola, facturas, avisos, resumen, mercadoPago });
+  return Response.json({ cola, historial, facturas, avisos, resumen, mercadoPago });
 }

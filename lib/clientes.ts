@@ -41,6 +41,10 @@ export const esquemaCliente = z.object({
     .transform((v) => (v ? v.replace(/-/g, '') : null))
     .refine((v) => v === null || /^\d{8}$/.test(v), 'Fecha inválida'),
   concepto: z.coerce.number().int().min(1).max(3).default(2),
+  soloDesdeApp: z
+    .string()
+    .optional()
+    .transform((v) => v === 'on'),
   puntoVenta: z
     .union([z.literal(''), z.coerce.number().int().min(1).max(99998)])
     .optional()
@@ -119,7 +123,13 @@ export async function verificarDelegacion(db: Db, wsfe: ServicioFacturacion & { 
 }
 
 /** Importa el historial de "Mis Comprobantes". Los que ya existen (mismo tipo, punto y número) se saltean. */
-export async function importarHistorial(db: Db, clienteId: number, filas: FilaMisComprobantes[], usuarioId: number | null) {
+export async function importarHistorial(
+  db: Db,
+  clienteId: number,
+  filas: FilaMisComprobantes[],
+  usuarioId: number | null,
+  { descargado = new Date(), completo = true }: { descargado?: Date; completo?: boolean } = {},
+) {
   let importados = 0;
   for (const f of filas) {
     const r = await db
@@ -144,6 +154,13 @@ export async function importarHistorial(db: Db, clienteId: number, filas: FilaMi
       .onConflictDoNothing()
       .returning({ id: comprobantes.id });
     importados += r.length;
+  }
+  if (completo) {
+    // Un archivo viejo subido después no hace retroceder la fecha.
+    const [c] = await db.select({ previo: clientes.csvImportado }).from(clientes).where(eq(clientes.id, clienteId));
+    if (!c?.previo || c.previo < descargado) {
+      await db.update(clientes).set({ csvImportado: descargado }).where(eq(clientes.id, clienteId));
+    }
   }
   await registrar(db, { usuarioId, accion: 'cliente.historial_importado', entidad: 'cliente', entidadId: clienteId, detalle: { filas: filas.length, importados } });
   return { importados, repetidos: filas.length - importados };

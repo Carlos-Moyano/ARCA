@@ -29,7 +29,7 @@ El computador fiscal ya quedó asignado (13/12/2026). El cliente delega a Carlos
 
 ARCA confirmó que la autorización ya existe (al intentar cargarla de nuevo). La app puede seguir sin verla hasta que renueve su pase (dura 12 h); el mensaje de la verificación dice desde qué hora reintentar.
 
-La delegación quedó en OK (confirmado por Carlos el 14/12/2026). Falta emitir la primera factura real desde la app.
+La delegación quedó en OK (confirmado por Carlos el 14/12/2026). El 14/12/2026 se emitieron desde la app la primera factura real y su nota de crédito, sin problemas.
 
 ## Pendiente de la Fase 1
 
@@ -53,6 +53,16 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 - Punto 1, conexión de Mercado Pago por cliente: código hecho (`lib/mercadopago/conexion.ts`, migración `0004`), probado
   con Mercado Pago simulado. Falta configurar la aplicación (`mercadopago.md`) y conectar una cuenta real.
 - Antes del punto 2 (importar movimientos): comprobar con **Probar lectura** qué deja ver el permiso de un cliente.
+
+## Facturación hecha por fuera (pedido del 14/12/2026)
+
+- Con otro sistema por web services: la app la trae de ARCA una vez por día (`lib/facturacion/sincronizacion.ts`, migración
+  `0005`). Probado con ARCA simulado.
+- En Comprobantes en línea: ARCA no la deja consultar por web service. Entra con el CSV de Mis Comprobantes; la app marca a
+  quién le falta (más de 35 días), salvo que el cliente esté marcado como "solo desde esta app".
+- Lector probado con un archivo real (14/12/2026: 98 comprobantes, sin errores, totales iguales).
+- Se suben los .zip tal como bajan de ARCA, de varios clientes juntos, desde el tablero o la ficha
+  (`lib/facturacion/archivos-arca.ts`): el CUIT y la fecha salen del nombre.
 
 ## Cómo correr en local
 

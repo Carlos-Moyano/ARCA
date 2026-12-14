@@ -40,6 +40,7 @@ export function armarResumen(cartera: Cartera, hoy: string, direccionApp?: strin
       `Cambian de categoría (vence el ${fechaLegible(proximaRecategorizacion(hoy).limite)})`,
       filtrar(filas, 'recategorizan').map((f) => `${f.cliente.nombre}: ${f.cliente.categoria} → ${f.riesgo.nuevaCategoria}`),
     ),
+    ...seccion('Falta subir el CSV de Mis Comprobantes', filtrar(filas, 'historial').map((f) => f.cliente.nombre)),
     ...seccion('Sin delegación verificada', filtrar(filas, 'delegacion').map((f) => f.cliente.nombre)),
     ...seccion(
       'Comprobantes a revisar',
