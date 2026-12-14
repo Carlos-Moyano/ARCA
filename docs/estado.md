@@ -48,6 +48,12 @@ La delegación quedó en OK (confirmado por Carlos el 14/12/2026). Falta emitir 
 
 Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la Fase 1 y después la Fase 3 (Mercado Pago).
 
+## Fase 3 (en curso)
+
+- Punto 1, conexión de Mercado Pago por cliente: código hecho (`lib/mercadopago/conexion.ts`, migración `0004`), probado
+  con Mercado Pago simulado. Falta configurar la aplicación (`mercadopago.md`) y conectar una cuenta real.
+- Antes del punto 2 (importar movimientos): comprobar con **Probar lectura** qué deja ver el permiso de un cliente.
+
 ## Cómo correr en local
 
 ```bash

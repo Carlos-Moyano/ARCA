@@ -6,6 +6,7 @@ import { avisosDelDia } from '../../../lib/categorias/alertas';
 import { enviadorDeMail } from '../../../lib/mail';
 import { resumenDeLaSemana } from '../../../lib/categorias/resumen';
 import { enviarFacturasPendientes } from '../../../lib/facturacion/envio';
+import { configMp, mantenimientoMp } from '../../../lib/mercadopago/conexion';
 
 /**
  * Tareas periódicas. Lo llama el cron de Supabase (pg_cron + pg_net) cada pocos minutos con
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
   const facturas = enviar ? await enviarFacturasPendientes(db, enviar) : null;
   const avisos = enviar ? await avisosDelDia(db, enviar) : null;
   const resumen = enviar ? await resumenDeLaSemana(db, enviar) : null;
-  if (!wsfe) return Response.json({ error: 'ARCA sin configurar', facturas, avisos, resumen }, { status: 503 });
-  return Response.json({ cola, facturas, avisos, resumen });
+  const mp = configMp();
+  const mercadoPago = mp ? await mantenimientoMp(db, mp, enviar) : null;
+  if (!wsfe) return Response.json({ error: 'ARCA sin configurar', facturas, avisos, resumen, mercadoPago }, { status: 503 });
+  return Response.json({ cola, facturas, avisos, resumen, mercadoPago });
 }

@@ -170,6 +170,26 @@ export const alertas = pgTable(
   (t) => [uniqueIndex('alertas_unica').on(t.clienteId, t.categoria, t.escala, t.umbral, t.destinatario)],
 );
 
+/** El permiso de Mercado Pago de cada cliente. Los tokens van cifrados con APP_SECRET. */
+export const conexionesMp = pgTable('conexiones_mp', {
+  clienteId: integer('cliente_id')
+    .primaryKey()
+    .references(() => clientes.id),
+  mpUserId: text('mp_user_id').notNull(),
+  nickname: text('nickname'),
+  /** false si Mercado Pago no informó el documento de la cuenta. */
+  documentoVerificado: boolean('documento_verificado').notNull(),
+  tokenCifrado: text('token_cifrado').notNull(),
+  refreshCifrado: text('refresh_cifrado').notNull(),
+  vence: timestamp('vence', { withTimezone: true }).notNull(),
+  estado: text('estado').$type<'ok' | 'caida'>().notNull().default('ok'),
+  detalle: text('detalle'),
+  /** Cuándo se avisó que se cayó. */
+  avisado: timestamp('avisado', { withTimezone: true }),
+  conectado: timestamp('conectado', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type ConexionMp = typeof conexionesMp.$inferSelect;
 export type Cliente = typeof clientes.$inferSelect;
 export type Comprobante = typeof comprobantes.$inferSelect;
 export type Usuario = typeof usuarios.$inferSelect;

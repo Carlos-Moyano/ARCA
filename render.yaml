@@ -24,3 +24,8 @@ services:
         sync: false
       - key: MAIL_REMITENTE
         sync: false
+      # Mercado Pago de los clientes (docs/mercadopago.md)
+      - key: MP_CLIENT_ID
+        sync: false
+      - key: MP_CLIENT_SECRET
+        sync: false

@@ -14,6 +14,8 @@ import { limiteConsumidorFinal } from '../../../lib/facturacion/nuevo-comprobant
 import { Aviso, EtiquetaComprobante, EtiquetaDelegacion } from '../../componentes';
 import { CamposCliente } from '../campos-cliente';
 import { FormularioFactura } from './formulario-factura';
+import { TarjetaMercadoPago } from './tarjeta-mercadopago';
+import { conexionDe } from '../../../lib/mercadopago/conexion';
 import {
   actualizarClienteAccion,
   completarDesdePadronAccion,
@@ -108,6 +110,8 @@ export default async function DetalleCliente({
           </div>
         </section>
       )}
+
+      <TarjetaMercadoPago clienteId={id} conexion={await conexionDe(db, id)} estudio={estudio} />
 
       <section className="tarjeta">
         <h2>Emitir comprobante</h2>

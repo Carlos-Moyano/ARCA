@@ -1,0 +1,57 @@
+import Link from 'next/link';
+import type { ConexionMp } from '../../../lib/db/schema';
+import { configMp, firmarEstado, DIAS_DEL_ENLACE } from '../../../lib/mercadopago/conexion';
+import { desconectarMpAccion } from './mercadopago/acciones';
+
+export function TarjetaMercadoPago({ clienteId, conexion, estudio }: { clienteId: number; conexion: ConexionMp | null; estudio: boolean }) {
+  const config = configMp();
+  if (!config) {
+    return estudio ? (
+      <section className="tarjeta">
+        <h2>Mercado Pago</h2>
+        <p className="suave">Sin configurar: faltan MP_CLIENT_ID y MP_CLIENT_SECRET en el servidor.</p>
+      </section>
+    ) : null;
+  }
+  const enlace = `${config.urlApp}/mp/conectar?t=${firmarEstado(clienteId, config.secreto)}`;
+  const conectada = conexion?.estado === 'ok';
+  return (
+    <section className="tarjeta">
+      <div className="fila" style={{ justifyContent: 'space-between' }}>
+        <h2>Mercado Pago</h2>
+        <span className={`etiqueta ${conectada ? 'ok' : conexion ? 'error' : 'neutra'}`}>
+          {conectada ? 'Conectado' : conexion ? 'Se cayó' : 'Sin conectar'}
+        </span>
+      </div>
+      {conexion && (
+        <p className="suave">
+          Cuenta {conexion.nickname ?? conexion.mpUserId}
+          {!conexion.documentoVerificado && ' · Mercado Pago no informó el documento: comprobá que sea la del cliente.'}
+          {conexion.detalle && ` · ${conexion.detalle}`}
+        </p>
+      )}
+      {!conectada &&
+        (estudio ? (
+          <label>
+            Enlace para que el cliente conecte su cuenta (vale {DIAS_DEL_ENLACE} días). Mandáselo: si lo abrís vos, se
+            conecta la cuenta que tengas abierta en este navegador.
+            <input readOnly value={enlace} />
+          </label>
+        ) : (
+          <p>
+            <a href={enlace}>Conectar mi Mercado Pago →</a>
+          </p>
+        ))}
+      {conexion && (
+        <div className="fila" style={{ marginTop: 12 }}>
+          {estudio && conectada && <Link href={`/clientes/${clienteId}/mercadopago`}>Probar lectura de movimientos</Link>}
+          <form action={desconectarMpAccion.bind(null, clienteId)}>
+            <button type="submit" className="secundario">
+              Desconectar
+            </button>
+          </form>
+        </div>
+      )}
+    </section>
+  );
+}
