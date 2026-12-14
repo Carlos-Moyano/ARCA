@@ -20,7 +20,7 @@ function volver(tipo: 'ok' | 'error', msg: string): never {
 export async function guardarLimiteAccion(form: FormData) {
   const u = await exigirUsuario(['contador']);
   const valor = Number(form.get('limite'));
-  if (!Number.isFinite(valor) || valor < 0) volver('error', 'Importe inválido');
+  if (!Number.isFinite(valor) || valor <= 0) volver('error', 'Importe inválido');
   const db = await obtenerDb();
   await db
     .insert(configuracion)

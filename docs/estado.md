@@ -33,7 +33,7 @@ La delegación quedó en OK (confirmado por Carlos el 14/12/2026). Falta emitir 
 
 ## Pendiente de la Fase 1
 
-- Envío de la factura por mail al comprador y domicilio del comprador sobre el límite de consumidor final: código hecho (`lib/facturacion/envio.ts`, migración `0003`), probado con envíos simulados. Falta publicarlo y probar un envío real de factura. El límite se carga en Configuración.
+- Envío de la factura por mail al comprador y domicilio del comprador sobre el límite de consumidor final: código hecho (`lib/facturacion/envio.ts`, migración `0003`), probado con envíos simulados. Falta publicarlo y probar un envío real de factura. El límite viene en $10.000.000 (RG 5700/2025) y se puede cambiar en Configuración; solo exige CUIT, CUIL o DNI.
 - Capturas de pantalla en las instrucciones para el cliente (`/ayuda/delegacion`).
 - Crear la rama `main` y apuntar Render a ella.
 

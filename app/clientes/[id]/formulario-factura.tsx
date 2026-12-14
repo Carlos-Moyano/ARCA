@@ -29,7 +29,7 @@ export function FormularioFactura({
 }: {
   accion: (form: FormData) => void;
   conceptoPorDefecto: number;
-  limiteConsumidorFinal: number | null;
+  limiteConsumidorFinal: number;
   facturas: { id: number; etiqueta: string }[];
 }) {
   const [tipo, setTipo] = useState('11');
@@ -39,7 +39,7 @@ export function FormularioFactura({
   const [importe, setImporte] = useState('');
   const conServicios = concepto !== '1';
   const consumidorFinal = docTipo === '99';
-  const superaLimite = condicion === '5' && limiteConsumidorFinal !== null && Number(importe) >= limiteConsumidorFinal;
+  const superaLimite = consumidorFinal && Number(importe) >= limiteConsumidorFinal;
 
   return (
     <form action={accion}>
@@ -102,12 +102,12 @@ export function FormularioFactura({
               <input name="docNro" required inputMode="numeric" />
             </label>
             <label>
-              Nombre / razón social
-              <input name="receptorNombre" required />
+              {condicion === '5' ? 'Nombre (opcional)' : 'Nombre / razón social'}
+              <input name="receptorNombre" required={condicion !== '5'} />
             </label>
             <label>
-              Domicilio del comprador
-              <input name="receptorDomicilio" required={superaLimite} maxLength={200} />
+              Domicilio (opcional)
+              <input name="receptorDomicilio" maxLength={200} />
             </label>
           </>
         )}
@@ -153,7 +153,7 @@ export function FormularioFactura({
       </div>
       {superaLimite && (
         <div className="aviso error" style={{ marginTop: 12 }}>
-          Este importe supera el límite para consumidor final sin identificar: cargá DNI o CUIT, nombre y domicilio.
+          Este importe supera el límite para consumidor final sin identificar: cargá DNI o CUIT.
         </div>
       )}
       <div style={{ marginTop: 16 }}>

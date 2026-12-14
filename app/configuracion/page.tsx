@@ -97,11 +97,11 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
       <section className="tarjeta">
         <h2>Límite para consumidor final sin identificar</h2>
         <p className="suave">
-          A partir de este importe hay que pedir DNI, nombre y domicilio. ARCA lo actualiza cada semestre: revisalo en cada
-          actualización.
+          A partir de este importe hay que identificar al comprador con CUIT, CUIL o DNI. La RG 5700/2025 lo fijó en
+          $10.000.000, sin actualización periódica: cambialo solo si sale una norma nueva.
         </p>
         <form action={guardarLimiteAccion} className="fila">
-          <input name="limite" type="number" step="0.01" min="0" defaultValue={limite ?? ''} placeholder="Sin configurar" />
+          <input name="limite" type="number" step="0.01" min="1" required defaultValue={limite} />
           <button type="submit">Guardar</button>
         </form>
       </section>

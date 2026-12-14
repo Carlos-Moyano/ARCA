@@ -86,7 +86,7 @@ El objetivo es **despejar los riesgos técnicos antes de construir nada grande**
    - **Verificación automática** de que la delegación y el punto de venta funcionan.
    - Carga automática de categoría, actividades y domicilio desde el padrón.
 3. **Emisión manual** de factura C y nota de crédito C, a consumidor final o a CUIT:
-   - **Pedir los datos del comprador cuando el monto supera el límite para consumidor final** (el límite se actualiza cada semestre, así que va en la configuración).
+   - **Pedir los datos del comprador cuando el monto supera el límite para consumidor final** ($10.000.000 según la RG 5700/2025, con CUIT, CUIL o DNI; va en la configuración).
    - PDF con el QR obligatorio y envío por mail.
 4. **Cola de emisión a prueba de fallas:**
    - Si ARCA está caído, la factura queda pendiente y se reintenta sola.

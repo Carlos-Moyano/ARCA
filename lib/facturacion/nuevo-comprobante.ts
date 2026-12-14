@@ -53,11 +53,13 @@ export type DatosComprobante = z.input<typeof esquemaComprobante>;
 
 /** Clave de configuración: monto a partir del cual hay que identificar al consumidor final. */
 export const CLAVE_LIMITE_CF = 'limite_consumidor_final';
+/** RG 5700/2025 (desde el 29/05/2025). No tiene actualización periódica. */
+export const LIMITE_CF_POR_DEFECTO = 10_000_000;
 
-export async function limiteConsumidorFinal(db: Db): Promise<number | null> {
+export async function limiteConsumidorFinal(db: Db): Promise<number> {
   const [fila] = await db.select().from(configuracion).where(eq(configuracion.clave, CLAVE_LIMITE_CF));
   const valor = fila ? Number(fila.valor) : NaN;
-  return Number.isFinite(valor) && valor > 0 ? valor : null;
+  return Number.isFinite(valor) && valor > 0 ? valor : LIMITE_CF_POR_DEFECTO;
 }
 
 /** Valida y encola un comprobante. La emisión la hace procesarCola(). */
@@ -69,10 +71,10 @@ export async function crearComprobante(db: Db, datos: DatosComprobante, usuarioI
 
   if (v.condicionIvaReceptor === CONDICION_IVA.consumidorFinal) {
     const limite = await limiteConsumidorFinal(db);
-    const identificado = v.docTipo !== TIPO_DOC.consumidorFinal && v.receptorNombre && v.receptorDomicilio;
-    if (limite !== null && v.importe >= limite && !identificado) {
+    // La norma exige solo el documento; nombre y domicilio son opcionales.
+    if (v.importe >= limite && v.docTipo === TIPO_DOC.consumidorFinal) {
       throw new Error(
-        `A partir de $${limite.toLocaleString('es-AR')} hay que identificar al consumidor final (DNI, nombre y domicilio)`,
+        `A partir de $${limite.toLocaleString('es-AR')} hay que identificar al consumidor final con CUIT, CUIL o DNI`,
       );
     }
   }

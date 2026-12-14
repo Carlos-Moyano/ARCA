@@ -96,12 +96,16 @@ describe('límite de consumidor final', () => {
     await db.insert(configuracion).values({ clave: CLAVE_LIMITE_CF, valor: 5000 });
   });
 
-  it('desde el límite pide documento, nombre y domicilio', async () => {
+  it('desde el límite pide solo el documento', async () => {
     await expect(crearComprobante(db, factura({ importe: 5000 }), null)).rejects.toThrow(/identificar/);
-    const conDni = { importe: 5000, docTipo: 96, docNro: '30111222', receptorNombre: 'Comprador' };
-    await expect(crearComprobante(db, factura(conDni), null)).rejects.toThrow(/identificar/);
-    const c = await crearComprobante(db, factura({ ...conDni, receptorDomicilio: 'Calle 1' }), null);
-    expect(c.receptorDomicilio).toBe('Calle 1');
+    const c = await crearComprobante(db, factura({ importe: 5000, docTipo: 96, docNro: '30111222' }), null);
+    expect(c).toMatchObject({ receptorNombre: null, receptorDomicilio: null });
+  });
+
+  it('sin configurar rige el de la RG 5700', async () => {
+    await db.delete(configuracion);
+    await crearComprobante(db, factura({ importe: 9_999_999 }), null);
+    await expect(crearComprobante(db, factura({ importe: 10_000_000 }), null)).rejects.toThrow(/identificar/);
   });
 
   it('por debajo del límite, o a un responsable inscripto, no lo pide', async () => {
