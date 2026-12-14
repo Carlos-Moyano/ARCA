@@ -145,6 +145,25 @@ export const auditoria = pgTable(
   (t) => [index('auditoria_entidad').on(t.entidad, t.entidadId)],
 );
 
+/** Avisos ya mandados, para no repetirlos. */
+export const alertas = pgTable(
+  'alertas',
+  {
+    id: serial('id').primaryKey(),
+    clienteId: integer('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    /** Porcentaje del tope que se avisó: 75, 90 o 100. */
+    umbral: integer('umbral').notNull(),
+    categoria: text('categoria').notNull(),
+    /** Fecha de vigencia de la escala con la que se calculó. */
+    escala: text('escala').notNull(),
+    destinatario: text('destinatario').notNull(),
+    enviado: timestamp('enviado', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('alertas_unica').on(t.clienteId, t.categoria, t.escala, t.umbral, t.destinatario)],
+);
+
 export type Cliente = typeof clientes.$inferSelect;
 export type Comprobante = typeof comprobantes.$inferSelect;
 export type Usuario = typeof usuarios.$inferSelect;

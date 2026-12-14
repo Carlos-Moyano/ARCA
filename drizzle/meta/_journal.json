@@ -15,6 +15,13 @@
       "when": 1797197131278,
       "tag": "0001_parametros_categoria",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797205686381,
+      "tag": "0002_alertas",
+      "breakpoints": true
     }
   ]
 }

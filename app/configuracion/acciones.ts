@@ -8,6 +8,7 @@ import { exigirUsuario } from '../../lib/web/sesion';
 import { generarClave, hashearClave } from '../../lib/auth';
 import { CLAVE_LIMITE_CF } from '../../lib/facturacion/nuevo-comprobante';
 import { registrar } from '../../lib/auditoria';
+import { enviadorDeMail } from '../../lib/mail';
 import { validarCuit } from '../../lib/cuit';
 import { CLAVE_CONFIG_CERTIFICADO, generarPedido, incorporarCertificado } from '../../lib/arca/certificado';
 import { certificadoGuardado } from '../../lib/arca/servicio';
@@ -86,6 +87,18 @@ export async function cargarCertificadoAccion(form: FormData) {
   await guardarCertificado(db, nuevo);
   await registrar(db, { usuarioId: u.id, accion: 'arca.certificado_cargado', entidad: 'configuracion', detalle: { alias: nuevo.alias, ambiente: nuevo.ambiente, vence: nuevo.vence } });
   volver('ok', 'Certificado guardado. Recordá autorizar el alias a los servicios en ARCA.');
+}
+
+export async function probarMailAccion() {
+  const u = await exigirUsuario(['contador']);
+  const enviar = enviadorDeMail();
+  if (!enviar) volver('error', 'Falta configurar RESEND_API_KEY y MAIL_REMITENTE en el servidor');
+  try {
+    await enviar({ para: u.email, asunto: 'Prueba de avisos', texto: 'Si te llegó este mail, los avisos de la app están bien configurados.' });
+  } catch (e) {
+    volver('error', (e as Error).message);
+  }
+  volver('ok', `Mail de prueba enviado a ${u.email}`);
 }
 
 async function guardarCertificado(db: Awaited<ReturnType<typeof obtenerDb>>, valor: object) {

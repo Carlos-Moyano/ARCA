@@ -2,10 +2,13 @@ import { timingSafeEqual } from 'node:crypto';
 import { obtenerDb } from '../../../lib/db/index';
 import { procesarCola } from '../../../lib/facturacion/emision';
 import { wsfeDeLaApp } from '../../../lib/arca/servicio';
+import { avisosDelDia } from '../../../lib/categorias/alertas';
+import { enviadorDeMail } from '../../../lib/mail';
 
 /**
  * Tareas periódicas. Lo llama el cron de Supabase (pg_cron + pg_net) cada pocos minutos con
- * el encabezado Authorization: Bearer <CRON_SECRET>. Hoy: procesar la cola de emisión.
+ * el encabezado Authorization: Bearer <CRON_SECRET>. Procesa la cola de emisión y, una vez
+ * por día, manda los avisos de tope.
  */
 export async function POST(req: Request) {
   const secreto = process.env.CRON_SECRET;
@@ -15,7 +18,10 @@ export async function POST(req: Request) {
   }
   const db = await obtenerDb();
   const wsfe = await wsfeDeLaApp(db);
-  if (!wsfe) return Response.json({ error: 'ARCA sin configurar' }, { status: 503 });
-  const cola = await procesarCola(db, wsfe);
-  return Response.json({ cola });
+  // Primero la cola, para que los avisos cuenten lo que se acaba de emitir.
+  const cola = wsfe ? await procesarCola(db, wsfe) : null;
+  const enviar = enviadorDeMail();
+  const avisos = enviar ? await avisosDelDia(db, enviar) : null;
+  if (!wsfe) return Response.json({ error: 'ARCA sin configurar', avisos }, { status: 503 });
+  return Response.json({ cola, avisos });
 }

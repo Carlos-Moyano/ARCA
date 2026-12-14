@@ -5,7 +5,8 @@ import { limiteConsumidorFinal } from '../../lib/facturacion/nuevo-comprobante';
 import { configArca, certificadoGuardado } from '../../lib/arca/servicio';
 import { formatearCuit } from '../../lib/cuit';
 import { Aviso } from '../componentes';
-import { cargarCertificadoAccion, crearUsuarioAccion, generarPedidoAccion, guardarLimiteAccion } from './acciones';
+import { cargarCertificadoAccion, crearUsuarioAccion, generarPedidoAccion, guardarLimiteAccion, probarMailAccion } from './acciones';
+import { enviadorDeMail } from '../../lib/mail';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,6 +104,23 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
           <input name="limite" type="number" step="0.01" min="0" defaultValue={limite ?? ''} placeholder="Sin configurar" />
           <button type="submit">Guardar</button>
         </form>
+      </section>
+
+      <section className="tarjeta">
+        <h2>Avisos por mail</h2>
+        <p className="suave">
+          Cuando un cliente llega al 75, 90 o 100% del tope de su categoría, sale un mail a los contadores y al cliente (si
+          tiene mail cargado). Se revisa una vez por día, desde las 9.
+        </p>
+        {enviadorDeMail() ? (
+          <form action={probarMailAccion}>
+            <button type="submit" className="secundario">
+              Mandarme un mail de prueba
+            </button>
+          </form>
+        ) : (
+          <p className="aviso error">Sin configurar: no sale ningún aviso. Faltan RESEND_API_KEY y MAIL_REMITENTE en el servidor.</p>
+        )}
       </section>
 
       <section className="tarjeta">

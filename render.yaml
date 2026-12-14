@@ -19,3 +19,8 @@ services:
         generateValue: true
       - key: CRON_SECRET
         generateValue: true
+      # Avisos por mail (docs/mail.md)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_REMITENTE
+        sync: false
