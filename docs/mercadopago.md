@@ -39,12 +39,16 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - Propuesta inicial: transferencia desde otra cuenta de Mercado Pago con el CUIT o DNI del cliente = cuenta propia; QR,
   Point y link = venta; transferencias (también las bancarias) y lo demás = a confirmar.
 - **Las transferencias desde bancos u otras billeteras no dicen quién las mandó:** Mercado Pago pone como pagador al
-  propio titular (comprobado el 14/12/2026 con una transferencia desde Brubank). En cada una, **ver datos** muestra todo lo
-  que llega, para buscar el remitente en otro campo.
+  propio titular (comprobado el 14/12/2026 con una transferencia desde Brubank), y ningún otro campo lo identifica. En
+  cada una, **ver datos** muestra todo lo que llega.
+- Ayuda para decidir: en la prueba, la transferencia de un tercero tuvo retención de Ingresos Brutos (SIRCUPA) y la del
+  propio titular no. Se muestra en la lista, pero no cambia la clasificación: es un caso de cada uno, en Corrientes, y
+  puede no haber retención por otros motivos.
 
 ## Comprobado y por comprobar
 
 - El permiso de un cliente deja ver sus transferencias (14/12/2026).
 - Falta ver cómo llegan los cobros con QR, Point y link: ese cliente no tenía. Si salen como "Otro", ajustar
   `tipoDeCobro`.
-- Falta comprobar que la búsqueda por fecha de modificación (la que trae devoluciones) funcione contra Mercado Pago.
+- La búsqueda por fecha de modificación (la que trae devoluciones) funciona contra Mercado Pago (14/12/2026). Falta ver
+  una devolución real.

@@ -6,7 +6,7 @@ import { clientes, movimientos, type Movimiento } from '../../../../lib/db/schem
 import { exigirUsuario } from '../../../../lib/web/sesion';
 import { fechaArca } from '../../../../lib/arca/wsfe';
 import { fechaLegible, pesos } from '../../../../lib/facturacion/pdf';
-import { movimientosDe, totalesPorMes } from '../../../../lib/mercadopago/totales';
+import { movimientosDe, retencionDe, totalesPorMes } from '../../../../lib/mercadopago/totales';
 import { Aviso } from '../../../componentes';
 import { actualizarCobrosAccion } from './acciones';
 
@@ -109,7 +109,14 @@ export default async function Cobros({
                     <td>{TIPOS[m.tipo]}</td>
                     <td>
                       {m.tipo === 'cvu' ? (
-                        <Link href={`/clientes/${id}/cobros/${m.id}`}>No informado · ver datos</Link>
+                        <>
+                          <Link href={`/clientes/${id}/cobros/${m.id}`}>No informado · ver datos</Link>
+                          <div className="suave">
+                            {retencionDe(m) > 0
+                              ? `Con retención de ${pesos(retencionDe(m))}: probablemente de un tercero`
+                              : 'Sin retención: puede ser propia'}
+                          </div>
+                        </>
                       ) : (
                         (m.pagadorNombre ?? m.pagadorDoc ?? m.pagadorEmail ?? '-')
                       )}

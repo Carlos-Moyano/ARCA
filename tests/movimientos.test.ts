@@ -4,7 +4,7 @@ import { movimientos } from '../lib/db/schema';
 import { crearCliente } from '../lib/clientes';
 import { conectar, configMp, type PedirMp } from '../lib/mercadopago/conexion';
 import { importarMovimientos, importarPendientes, type BuscadorDePagos } from '../lib/mercadopago/movimientos';
-import { movimientosDe, totalesPorMes } from '../lib/mercadopago/totales';
+import { movimientosDe, retencionDe, totalesPorMes } from '../lib/mercadopago/totales';
 import { datosDelPago } from '../lib/mercadopago/exploracion';
 
 const config = configMp({
@@ -29,7 +29,7 @@ const porCvu = (documento: string) => ({
 
 const PAGOS = [
   pago(1, porCvu('20398616708')), // del propio cliente
-  pago(2, porCvu('30111222334')), // de un tercero
+  pago(2, { ...porCvu('30111222334'), transaction_details: { net_received_amount: 98.5 } }), // de un tercero, con retención
   pago(3, transferencia),
   pago(4, { operation_type: 'regular_payment', point_of_interaction: { type: 'INSTORE' } }),
   pago(5, { operation_type: 'partition_transfer', payer: { id: '555' } }),
@@ -83,6 +83,8 @@ describe('importar movimientos', () => {
     ]);
     const bancaria = (await movimientosDe(db, clienteId)).find((m) => m.mpId === '1')!;
     expect(bancaria).toMatchObject({ pagadorDoc: null, pagadorEmail: null });
+    const lista = await movimientosDe(db, clienteId);
+    expect(['1', '2'].map((n) => retencionDe(lista.find((m) => m.mpId === n)!))).toEqual([0, 1.5]);
     expect(totalesPorMes(await movimientosDe(db, clienteId))).toEqual([{ mes: '202612', venta: 100, pendiente: 300, no_venta: 100 }]);
   });
 

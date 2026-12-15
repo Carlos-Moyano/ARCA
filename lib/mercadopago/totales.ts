@@ -7,6 +7,11 @@ export function movimientosDe(db: Db, clienteId: number) {
   return db.select().from(movimientos).where(eq(movimientos.clienteId, clienteId)).orderBy(desc(movimientos.fecha));
 }
 
+/** Lo que se descontó por impuestos: en lo recibido por CVU, la retención de Ingresos Brutos. */
+export function retencionDe(m: Pick<Movimiento, 'bruto' | 'neto' | 'comisiones'>): number {
+  return Math.max(0, Math.round((Number(m.bruto) - Number(m.neto) - Number(m.comisiones)) * 100) / 100);
+}
+
 export type TotalesDelMes = { mes: string } & Record<EstadoMovimiento, number>;
 
 /** Por mes y clasificación, sin lo devuelto. */
