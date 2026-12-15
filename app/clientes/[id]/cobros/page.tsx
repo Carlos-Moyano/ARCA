@@ -17,6 +17,7 @@ const TIPOS: Record<Movimiento['tipo'], string> = {
   point: 'Point',
   link: 'Link de pago',
   transferencia: 'Transferencia',
+  cvu: 'Transferencia bancaria',
   otro: 'Otro',
 };
 
@@ -106,7 +107,13 @@ export default async function Cobros({
                   <tr key={m.id}>
                     <td>{fechaLegible(fechaArca(m.fecha))}</td>
                     <td>{TIPOS[m.tipo]}</td>
-                    <td>{m.pagadorNombre ?? m.pagadorDoc ?? m.pagadorEmail ?? '-'}</td>
+                    <td>
+                      {m.tipo === 'cvu' ? (
+                        <Link href={`/clientes/${id}/cobros/${m.id}`}>No informado · ver datos</Link>
+                      ) : (
+                        (m.pagadorNombre ?? m.pagadorDoc ?? m.pagadorEmail ?? '-')
+                      )}
+                    </td>
                     <td className="num">{pesos(Number(m.bruto))}</td>
                     <td>
                       <Estado m={m} />

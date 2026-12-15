@@ -2,7 +2,7 @@
  * Agrupa los movimientos de una cuenta por tipo, sin guardarlos. Sirve para comprobar qué deja ver
  * el permiso de cada cliente antes de importar nada.
  */
-import { resumirPago } from './client';
+import { enmascarar, resumirPago } from './client';
 
 export interface GrupoDeMovimientos {
   direccion: string;
@@ -31,4 +31,18 @@ export function agruparMovimientos(pagos: any[], miId: number): GrupoDeMovimient
     grupos.set(clave, actual);
   }
   return [...grupos.values()].sort((a, b) => a.direccion.localeCompare(b.direccion) || b.cantidad - a.cantidad);
+}
+
+/**
+ * Todos los datos que manda Mercado Pago de un cobro, uno por línea, para buscar dónde viene cada
+ * cosa. Los números largos y los mails van tapados, para poder compartir la pantalla.
+ */
+export function datosDelPago(pago: unknown, ruta = ''): { campo: string; valor: string }[] {
+  if (pago === null || pago === undefined || pago === '') return [];
+  if (typeof pago === 'object') {
+    return Object.entries(pago).flatMap(([clave, v]) => datosDelPago(v, ruta ? `${ruta}.${clave}` : clave));
+  }
+  const texto = String(pago);
+  const valor = texto.includes('@') ? enmascarar(texto)! : texto.replace(/\d{7,}/g, (n) => enmascarar(n)!);
+  return [{ campo: ruta, valor }];
 }

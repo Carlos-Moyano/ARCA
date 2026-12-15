@@ -82,6 +82,9 @@ Conclusiones:
 - **Importes:** vienen separados el bruto (`transaction_amount`), el neto y las comisiones (`fee_details`).
 - **Pendiente:** esta cuenta no tiene cobros con QR, Point ni link de pago entrantes. Hay que verlos en la cuenta de un cliente que venda (Fase 1, con OAuth).
 
+> **Corrección (14/12/2026):** en lo recibido por CVU, `payer.identification` es el titular de la cuenta y no el
+> remitente. La regla "remitente = CUIT del cliente" no sirve para esas transferencias.
+
 ### ARCA — homologación (12/12/2026)
 
 - **Certificado:** alias `camoytaxes`, CUIT 20398616708, vence el 11/12/2028. Las autorizaciones de servicio en WSASS deben hacerse **con el mismo alias del certificado** (si no, ARCA responde "Computador no autorizado a acceder al servicio").

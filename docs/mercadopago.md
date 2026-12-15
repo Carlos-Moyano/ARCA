@@ -36,8 +36,11 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - El cron barre cada cuenta conectada como mucho una vez por hora (la primera vez, los últimos 30 días). También con
   **Ver cobros → Actualizar ahora**.
 - Se guarda solo lo que entra. No se guardan los pagos del cliente ni los movimientos entre sus reservas.
-- Propuesta inicial: remitente con el CUIT o DNI del cliente = cuenta propia; QR, Point y link = venta; transferencias y
-  lo demás = a confirmar.
+- Propuesta inicial: transferencia desde otra cuenta de Mercado Pago con el CUIT o DNI del cliente = cuenta propia; QR,
+  Point y link = venta; transferencias (también las bancarias) y lo demás = a confirmar.
+- **Las transferencias desde bancos u otras billeteras no dicen quién las mandó:** Mercado Pago pone como pagador al
+  propio titular (comprobado el 14/12/2026 con una transferencia desde Brubank). En cada una, **ver datos** muestra todo lo
+  que llega, para buscar el remitente en otro campo.
 
 ## Comprobado y por comprobar
 

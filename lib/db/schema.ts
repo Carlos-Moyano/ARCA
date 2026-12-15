@@ -196,7 +196,8 @@ export const conexionesMp = pgTable('conexiones_mp', {
   importado: timestamp('importado', { withTimezone: true }),
 });
 
-export type TipoCobro = 'qr' | 'point' | 'link' | 'transferencia' | 'otro';
+/** cvu: recibido desde un banco u otra billetera; Mercado Pago no informa quién lo mandó. */
+export type TipoCobro = 'qr' | 'point' | 'link' | 'transferencia' | 'cvu' | 'otro';
 export type EstadoMovimiento = 'pendiente' | 'venta' | 'no_venta';
 
 /** Cada acreditación en el Mercado Pago de un cliente. */

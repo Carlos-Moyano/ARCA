@@ -5,6 +5,7 @@ import { crearCliente } from '../lib/clientes';
 import { conectar, configMp, type PedirMp } from '../lib/mercadopago/conexion';
 import { importarMovimientos, importarPendientes, type BuscadorDePagos } from '../lib/mercadopago/movimientos';
 import { movimientosDe, totalesPorMes } from '../lib/mercadopago/totales';
+import { datosDelPago } from '../lib/mercadopago/exploracion';
 
 const config = configMp({
   MP_CLIENT_ID: '123',
@@ -34,6 +35,7 @@ const PAGOS = [
   pago(5, { operation_type: 'partition_transfer', payer: { id: '555' } }),
   pago(6, { operation_type: 'regular_payment', collector_id: 77, payer: { id: '555' } }), // compra del cliente
   pago(7, { ...transferencia, status: 'rejected' }),
+  pago(8, { ...transferencia, payer: { id: '8', identification: { type: 'DNI', number: '39861670' } } }), // otra cuenta propia
 ];
 
 const buscador = (pagos: unknown[]): BuscadorDePagos & { pedidos: unknown[][] } => {
@@ -57,18 +59,31 @@ beforeEach(async () => {
 const resumen = async () =>
   (await movimientosDe(db, clienteId)).map((m) => [Number(m.mpId), m.tipo, m.estado]).sort((a, b) => Number(a[0]) - Number(b[0]));
 
+describe('datos de un cobro', () => {
+  it('lista cada campo tapando documentos y mails', () => {
+    const p = { payer: { email: 'persona@example.test', identification: { number: '20398616708' } }, notas: [], descripcion: 'Varios' };
+    expect(datosDelPago(p)).toEqual([
+      { campo: 'payer.email', valor: 'pe***st' },
+      { campo: 'payer.identification.number', valor: '20***08' },
+      { campo: 'descripcion', valor: 'Varios' },
+    ]);
+  });
+});
+
 describe('importar movimientos', () => {
   it('guarda solo lo que entra y propone si es venta', async () => {
-    expect(await importarMovimientos(db, clienteId, buscador(PAGOS), AHORA)).toEqual({ nuevos: 4 });
+    expect(await importarMovimientos(db, clienteId, buscador(PAGOS), AHORA)).toEqual({ nuevos: 5 });
     expect(await resumen()).toEqual([
-      [1, 'transferencia', 'no_venta'],
-      [2, 'transferencia', 'pendiente'],
+      // Por CVU, aunque figure el documento del cliente, no se sabe quién mandó.
+      [1, 'cvu', 'pendiente'],
+      [2, 'cvu', 'pendiente'],
       [3, 'transferencia', 'pendiente'],
       [4, 'qr', 'venta'],
+      [8, 'transferencia', 'no_venta'],
     ]);
-    const tercero = (await movimientosDe(db, clienteId)).find((m) => m.mpId === '2')!;
-    expect(tercero).toMatchObject({ pagadorDoc: '30111222334', pagadorEmail: null });
-    expect(totalesPorMes(await movimientosDe(db, clienteId))).toEqual([{ mes: '202612', venta: 100, pendiente: 200, no_venta: 100 }]);
+    const bancaria = (await movimientosDe(db, clienteId)).find((m) => m.mpId === '1')!;
+    expect(bancaria).toMatchObject({ pagadorDoc: null, pagadorEmail: null });
+    expect(totalesPorMes(await movimientosDe(db, clienteId))).toEqual([{ mes: '202612', venta: 100, pendiente: 300, no_venta: 100 }]);
   });
 
   it('al repetir no duplica ni pisa lo corregido, y toma las devoluciones', async () => {
@@ -84,7 +99,7 @@ describe('importar movimientos', () => {
 
   it('el cron barre cada cuenta como mucho una vez por hora', async () => {
     const crearMp = () => buscador(PAGOS);
-    expect(await importarPendientes(db, config, AHORA, crearMp)).toMatchObject({ cuentas: 1, nuevos: 4 });
+    expect(await importarPendientes(db, config, AHORA, crearMp)).toMatchObject({ cuentas: 1, nuevos: 5 });
     expect(await importarPendientes(db, config, AHORA, crearMp)).toMatchObject({ cuentas: 0 });
     expect(await importarPendientes(db, config, new Date(AHORA.getTime() + 2 * 3_600_000), crearMp)).toMatchObject({ cuentas: 1 });
   });

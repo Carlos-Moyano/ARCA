@@ -17,7 +17,8 @@ export type BuscadorDePagos = Pick<MercadoPago, 'buscarPagos'>;
 export function tipoDeCobro(p: any): TipoCobro {
   const canal = p.point_of_interaction?.type;
   if (p.operation_type === 'pos_payment' || canal === 'POINT') return 'point';
-  if (p.operation_type === 'money_transfer' || p.operation_type === 'account_fund') return 'transferencia';
+  if (p.operation_type === 'money_transfer') return 'transferencia';
+  if (p.operation_type === 'account_fund') return 'cvu';
   if (p.operation_type === 'regular_payment' && canal === 'INSTORE') return 'qr';
   if (p.operation_type === 'regular_payment' && canal === 'CHECKOUT') return 'link';
   return 'otro';
@@ -62,9 +63,10 @@ export async function importarMovimientos(db: Db, clienteId: number, mp: Buscado
       continue;
     }
     const tipo = tipoDeCobro(p);
-    const documento = p.payer?.identification?.number ? String(p.payer.identification.number) : undefined;
-    // Al recibir por CVU, el resto de los datos del "pagador" son los de la propia cuenta.
-    const porCvu = p.operation_type === 'account_fund';
+    // Al recibir por CVU, todos los datos del "pagador" (también el documento) son los de la propia
+    // cuenta, sea quien sea el que mandó la plata: no sirven para nada.
+    const porCvu = tipo === 'cvu';
+    const documento = !porCvu && p.payer?.identification?.number ? String(p.payer.identification.number) : undefined;
     const nombre = porCvu ? '' : [p.payer?.first_name, p.payer?.last_name].filter(Boolean).join(' ');
     const [insertado] = await db
       .insert(movimientos)
