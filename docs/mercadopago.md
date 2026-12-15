@@ -36,8 +36,9 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - El cron barre cada cuenta conectada como mucho una vez por hora (la primera vez, los últimos 30 días). También con
   **Ver cobros → Actualizar ahora**.
 - Se guarda solo lo que entra. No se guardan los pagos del cliente ni los movimientos entre sus reservas.
-- Propuesta inicial: transferencia desde otra cuenta de Mercado Pago con el CUIT o DNI del cliente = cuenta propia; QR,
-  Point y link = venta; transferencias (también las bancarias) y lo demás = a confirmar.
+- Propuesta de cada cobro, según las reglas del cliente y en este orden: (1) transferencia desde otra cuenta de Mercado
+  Pago con el CUIT o DNI del cliente = cuenta propia; (2) remitente excluido; (3) por debajo del monto mínimo = no
+  venta; (4) tipo de cobro marcado como venta (de entrada QR, Point y link); lo demás = a confirmar.
 - **Las transferencias desde bancos u otras billeteras no dicen quién las mandó:** Mercado Pago pone como pagador al
   propio titular (comprobado el 14/12/2026 con una transferencia desde Brubank), y ningún otro campo lo identifica. En
   cada una, **ver datos** muestra todo lo que llega.
@@ -45,9 +46,34 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
   propio titular no. Se muestra en la lista, pero no cambia la clasificación: es un caso de cada uno, en Corrientes, y
   puede no haber retención por otros motivos.
 
+## Reglas por cliente
+
+- **Ver cobros → Reglas de clasificación** (solo el contador). Se configuran los tipos de cobro que se proponen como venta,
+  el monto mínimo y los remitentes que no son venta (por documento o, si no hay, por nombre), con su motivo.
+- Al cambiar una regla se rehace la propuesta de los cobros que nadie corrigió a mano (columna `origen` = regla). Lo que
+  una persona fije (`origen` = manual, desde la bandeja del punto 4) no se toca. Cada cambio queda en la auditoría.
+- Los remitentes solo sirven donde Mercado Pago informa quién pagó: las transferencias bancarias (CVU) no traen
+  remitente, así que no se pueden excluir por esta vía.
+- Sin ajustes se aplican las iniciales (`lib/mercadopago/reglas.ts`).
+
+## Retención de Ingresos Brutos como pista
+
+- La RG 9/2022 de la Comisión Arbitral (leída completa) solo crea el sistema SIRCUPA: **no trae las exclusiones**. Esas las
+  fija cada provincia. El listado de "operaciones exceptuadas" (pegado por Carlos, sin fuente oficial a la vista) dice en
+  el inciso 15 que no se retiene en las transferencias, por cualquier medio salvo cheque, a cuentas donde figure como
+  titular o cotitular el mismo ordenante, incluidas las que vienen de una CBU. Ese inciso figura como art. 7 inc. 15 de
+  Chaco (ATP 2135/2022), Corrientes (DGR 256/2024, modificada por la 284/2025) y Misiones (DGR 31/2022). Leído directamente
+  en el texto: solo AGIP 432/2026 (CABA, art. 8 inc. 11, desde el 1/1/2027).
+- Por lo tanto, **con retención no es de una cuenta propia** (salvo error del agente, que el cliente puede reclamar). Pero
+  **sin retención no prueba nada**: hay muchas otras exceptuadas (venta de inmuebles o bienes registrables, seguros,
+  juzgados, devoluciones de impuestos, intereses de la propia cuenta, exterior, subsidios...), y además el cliente tiene que
+  estar en el padrón de la provincia. Por eso la retención sigue siendo solo una pista y no cambia la clasificación.
+- Los rendimientos de la cuenta (inciso 4: intereses devengados sobre el saldo de la propia cuenta) tampoco se retienen.
+
 ## Comprobado y por comprobar
 
 - El permiso de un cliente deja ver sus transferencias (14/12/2026).
+- Falta ver cómo llegan los rendimientos de la cuenta (hoy caen en "a confirmar"; no hay una muestra real para reconocerlos).
 - Falta ver cómo llegan los cobros con QR, Point y link: ese cliente no tenía. Si salen como "Otro", ajustar
   `tipoDeCobro`.
 - La búsqueda por fecha de modificación (la que trae devoluciones) funciona contra Mercado Pago (14/12/2026). Falta ver

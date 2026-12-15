@@ -57,6 +57,13 @@
       "when": 1797292733127,
       "tag": "0007_remitente_cvu",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797377421460,
+      "tag": "0008_reglas_de_cobros",
+      "breakpoints": true
     }
   ]
 }

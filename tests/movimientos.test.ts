@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { crear, type Db } from '../lib/db/index';
 import { movimientos } from '../lib/db/schema';
@@ -6,6 +7,17 @@ import { conectar, configMp, type PedirMp } from '../lib/mercadopago/conexion';
 import { importarMovimientos, importarPendientes, type BuscadorDePagos } from '../lib/mercadopago/movimientos';
 import { movimientosDe, retencionDe, totalesPorMes } from '../lib/mercadopago/totales';
 import { datosDelPago } from '../lib/mercadopago/exploracion';
+import {
+  agregarRemitente,
+  clasificar,
+  guardarAjustes,
+  mismoDocumento,
+  quitarRemitente,
+  reaplicar,
+  REGLAS_INICIALES,
+  reglasDe,
+  remitentesDe,
+} from '../lib/mercadopago/reglas';
 
 const config = configMp({
   MP_CLIENT_ID: '123',
@@ -104,5 +116,75 @@ describe('importar movimientos', () => {
     expect(await importarPendientes(db, config, AHORA, crearMp)).toMatchObject({ cuentas: 1, nuevos: 5 });
     expect(await importarPendientes(db, config, AHORA, crearMp)).toMatchObject({ cuentas: 0 });
     expect(await importarPendientes(db, config, new Date(AHORA.getTime() + 2 * 3_600_000), crearMp)).toMatchObject({ cuentas: 1 });
+  });
+});
+
+describe('reglas de clasificación', () => {
+  const CUIT = '20398616708';
+  const cobro = (datos: Partial<Parameters<typeof clasificar>[0]> = {}) => ({ tipo: 'transferencia' as const, bruto: 1000, ...datos });
+
+  it('sin ajustes rigen las iniciales', () => {
+    expect(clasificar(cobro({ tipo: 'qr' }), REGLAS_INICIALES, CUIT)).toEqual({ estado: 'venta', motivo: null });
+    expect(clasificar(cobro({ tipo: 'cvu' }), REGLAS_INICIALES, CUIT)).toEqual({ estado: 'pendiente', motivo: null });
+    expect(clasificar(cobro({ documento: '39861670' }), REGLAS_INICIALES, CUIT)).toEqual({ estado: 'no_venta', motivo: 'cuenta_propia' });
+  });
+
+  it('reconoce al remitente por documento (DNI o CUIT) o por nombre sin tildes ni mayúsculas', () => {
+    expect(mismoDocumento('20-12345678-3', '12.345.678')).toBe(true);
+    expect(mismoDocumento('12345678', '12345679')).toBe(false);
+    const reglas = {
+      ...REGLAS_INICIALES,
+      remitentes: [
+        { documento: '12345678', nombre: null },
+        { documento: null, nombre: 'María  Pérez' },
+      ],
+    };
+    const excluido = { estado: 'no_venta', motivo: 'remitente_excluido' };
+    expect(clasificar(cobro({ documento: '20123456783' }), reglas, CUIT)).toEqual(excluido);
+    expect(clasificar(cobro({ nombre: 'MARIA PEREZ' }), reglas, CUIT)).toEqual(excluido);
+    expect(clasificar(cobro({ nombre: 'Maria Gomez' }), reglas, CUIT)).toEqual({ estado: 'pendiente', motivo: null });
+    // Con documento cargado no se mira el nombre: dos personas pueden llamarse igual.
+    expect(clasificar(cobro({ nombre: 'Otro' }), { ...REGLAS_INICIALES, remitentes: [{ documento: '1234567', nombre: 'Otro' }] }, CUIT)).toEqual({ estado: 'pendiente', motivo: null });
+  });
+
+  it('aplica el monto mínimo y los tipos que el cliente elige', () => {
+    const reglas = { ...REGLAS_INICIALES, montoMinimo: 500, tiposVenta: ['qr' as const, 'transferencia' as const] };
+    expect(clasificar(cobro({ tipo: 'qr', bruto: 499.99 }), reglas, CUIT)).toEqual({ estado: 'no_venta', motivo: 'monto_minimo' });
+    expect(clasificar(cobro({ tipo: 'qr', bruto: 500 }), reglas, CUIT)).toEqual({ estado: 'venta', motivo: null });
+    expect(clasificar(cobro({ tipo: 'transferencia' }), reglas, CUIT)).toEqual({ estado: 'venta', motivo: null });
+    expect(clasificar(cobro({ tipo: 'point' }), reglas, CUIT)).toEqual({ estado: 'pendiente', motivo: null });
+  });
+
+  it('valida lo que se carga', async () => {
+    await expect(agregarRemitente(db, clienteId, { motivo: 'familiar' })).rejects.toThrow('documento o el nombre');
+    await expect(agregarRemitente(db, clienteId, { documento: '123', motivo: 'familiar' })).rejects.toThrow('DNI');
+    await expect(agregarRemitente(db, clienteId, { nombre: 'Ana', motivo: 'inventado' })).rejects.toThrow('motivo');
+  });
+
+  it('al cambiarlas se rehace lo propuesto, no lo corregido a mano, y la importación las usa', async () => {
+    const con = (id: number, nombre: string, monto = 100) =>
+      pago(id, { ...transferencia, transaction_amount: monto, payer: { id: String(id), first_name: nombre, last_name: 'Prueba' } });
+    await importarMovimientos(db, clienteId, buscador([con(21, 'Ana'), con(22, 'Beto'), con(23, 'Ana', 50), pago(4, { operation_type: 'regular_payment', point_of_interaction: { type: 'INSTORE' } })]), AHORA);
+    const estados = async () => Object.fromEntries((await movimientosDe(db, clienteId)).map((m) => [m.mpId, m.estado + (m.motivo ? ':' + m.motivo : '')]));
+    expect(await estados()).toEqual({ 21: 'pendiente', 22: 'pendiente', 23: 'pendiente', 4: 'venta' });
+
+    // Beto lo confirmó una persona: las reglas no lo tocan.
+    await db.update(movimientos).set({ estado: 'venta', origen: 'manual' }).where(eq(movimientos.mpId, '22'));
+    const ana = await agregarRemitente(db, clienteId, { nombre: 'ana prueba', motivo: 'familiar' });
+    await agregarRemitente(db, clienteId, { nombre: 'Beto Prueba', motivo: 'prestamo' });
+    await guardarAjustes(db, clienteId, { montoMinimo: 60, tiposVenta: ['qr', 'point', 'link'] });
+    expect(await reaplicar(db, clienteId, '20-39861670-8')).toBe(2);
+    expect(await estados()).toEqual({ 21: 'no_venta:remitente_excluido', 22: 'venta', 23: 'no_venta:remitente_excluido', 4: 'venta' });
+
+    // Sacar al remitente deja a Ana según monto y tipo; el cobro chico queda bajo el mínimo.
+    await quitarRemitente(db, clienteId, ana.id);
+    expect(await reaplicar(db, clienteId, '20-39861670-8')).toBe(2);
+    expect(await estados()).toMatchObject({ 21: 'pendiente', 23: 'no_venta:monto_minimo' });
+    expect((await remitentesDe(db, clienteId)).length).toBe(1);
+
+    // Un cobro nuevo ya entra con las reglas del cliente.
+    await importarMovimientos(db, clienteId, buscador([con(24, 'Beto', 10), con(25, 'Carla', 500)]), new Date(AHORA.getTime() + 86_400_000));
+    expect(await estados()).toMatchObject({ 24: 'no_venta:remitente_excluido', 25: 'pendiente' });
+    expect(await reglasDe(db, clienteId)).toMatchObject({ montoMinimo: 60, tiposVenta: ['qr', 'point', 'link'] });
   });
 });

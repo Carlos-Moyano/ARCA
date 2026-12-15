@@ -1,0 +1,128 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { eq } from 'drizzle-orm';
+import { obtenerDb } from '../../../../../lib/db/index';
+import { clientes, type TipoCobro } from '../../../../../lib/db/schema';
+import { exigirUsuario } from '../../../../../lib/web/sesion';
+import { MOTIVOS_DE_REMITENTE, reglasDe, remitentesDe } from '../../../../../lib/mercadopago/reglas';
+import { Aviso } from '../../../../componentes';
+import { agregarRemitenteAccion, guardarAjustesAccion, quitarRemitenteAccion } from './acciones';
+
+export const dynamic = 'force-dynamic';
+
+const TIPOS: { tipo: TipoCobro; nombre: string }[] = [
+  { tipo: 'qr', nombre: 'QR' },
+  { tipo: 'point', nombre: 'Point' },
+  { tipo: 'link', nombre: 'Link de pago' },
+  { tipo: 'transferencia', nombre: 'Transferencia desde otra cuenta de Mercado Pago' },
+  { tipo: 'cvu', nombre: 'Transferencia bancaria (no informa quién la mandó)' },
+  { tipo: 'otro', nombre: 'Otros' },
+];
+
+export default async function Reglas({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ ok?: string; error?: string }>;
+}) {
+  await exigirUsuario(['contador']);
+  const id = Number((await params).id);
+  if (!Number.isInteger(id)) notFound();
+  const { ok, error } = await searchParams;
+  const db = await obtenerDb();
+  const [cliente] = await db.select().from(clientes).where(eq(clientes.id, id));
+  if (!cliente) notFound();
+  const reglas = await reglasDe(db, id);
+  const remitentes = await remitentesDe(db, id);
+
+  return (
+    <>
+      <p className="suave">
+        <Link href={`/clientes/${id}/cobros`}>← Cobros de {cliente.nombre}</Link>
+      </p>
+      <h1>Reglas de clasificación</h1>
+      <Aviso ok={ok} error={error} />
+      <p className="suave">
+        Con estas reglas se propone si cada cobro es una venta. Al cambiarlas se rehace la propuesta de los cobros que nadie
+        corrigió a mano. Siempre rige primero &ldquo;cuenta propia&rdquo; (el pagador tiene el documento del cliente), después los
+        remitentes excluidos, el monto mínimo y por último el tipo de cobro.
+      </p>
+
+      <form action={guardarAjustesAccion.bind(null, id)} className="tarjeta">
+        <h2>Qué se propone como venta</h2>
+        <fieldset style={{ border: 0, padding: 0 }}>
+          {TIPOS.map((t) => (
+            <label key={t.tipo} style={{ display: 'block' }}>
+              <input type="checkbox" name={`tipo_${t.tipo}`} defaultChecked={reglas.tiposVenta.includes(t.tipo)} /> {t.nombre}
+            </label>
+          ))}
+        </fieldset>
+        <p className="suave">Lo que no se marca queda a confirmar. Se factura siempre el importe bruto.</p>
+        <label>
+          Monto mínimo (en pesos, vacío = sin mínimo)
+          <input name="montoMinimo" inputMode="decimal" defaultValue={reglas.montoMinimo ?? ''} />
+        </label>
+        <p className="suave">Los cobros por menos de este importe quedan como no venta.</p>
+        <button type="submit">Guardar</button>
+      </form>
+
+      <section className="tarjeta">
+        <h2>Remitentes que no son venta</h2>
+        <p className="suave">
+          Sirve para transferencias desde otra cuenta de Mercado Pago, donde se informa quién pagó. En las transferencias
+          bancarias Mercado Pago no dice quién las mandó, así que no se pueden reconocer por remitente.
+        </p>
+        {remitentes.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>Documento</th>
+                <th>Nombre</th>
+                <th>Motivo</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {remitentes.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.documento ?? '-'}</td>
+                  <td>{r.nombre ?? '-'}</td>
+                  <td>{MOTIVOS_DE_REMITENTE[r.motivo] ?? r.motivo}</td>
+                  <td>
+                    <form action={quitarRemitenteAccion.bind(null, id, r.id)}>
+                      <button type="submit" className="secundario">
+                        Quitar
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <form action={agregarRemitenteAccion.bind(null, id)} className="fila" style={{ alignItems: 'flex-end', marginTop: 12 }}>
+          <label>
+            Documento (DNI o CUIT)
+            <input name="documento" inputMode="numeric" />
+          </label>
+          <label>
+            Nombre (si no hay documento)
+            <input name="nombre" />
+          </label>
+          <label>
+            Motivo
+            <select name="motivo" defaultValue="familiar">
+              {Object.entries(MOTIVOS_DE_REMITENTE).map(([valor, texto]) => (
+                <option key={valor} value={valor}>
+                  {texto}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit">Agregar</button>
+        </form>
+      </section>
+    </>
+  );
+}

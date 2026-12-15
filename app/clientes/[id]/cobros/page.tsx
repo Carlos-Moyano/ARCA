@@ -7,6 +7,7 @@ import { exigirUsuario } from '../../../../lib/web/sesion';
 import { fechaArca } from '../../../../lib/arca/wsfe';
 import { fechaLegible, pesos } from '../../../../lib/facturacion/pdf';
 import { movimientosDe, retencionDe, totalesPorMes } from '../../../../lib/mercadopago/totales';
+import { MOTIVOS } from '../../../../lib/mercadopago/reglas';
 import { Aviso } from '../../../componentes';
 import { actualizarCobrosAccion } from './acciones';
 
@@ -25,7 +26,7 @@ function Estado({ m }: { m: Movimiento }) {
   if (m.estadoMp !== 'approved') return <span className="etiqueta error">Devuelto o anulado</span>;
   if (m.estado === 'venta') return <span className="etiqueta ok">Venta</span>;
   if (m.estado === 'pendiente') return <span className="etiqueta neutra">A confirmar</span>;
-  return <span className="etiqueta neutra">{m.motivo === 'cuenta_propia' ? 'Cuenta propia' : 'No es venta'}</span>;
+  return <span className="etiqueta neutra">{(m.motivo && MOTIVOS[m.motivo]) || 'No es venta'}</span>;
 }
 
 export default async function Cobros({
@@ -35,7 +36,7 @@ export default async function Cobros({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ ok?: string; error?: string }>;
 }) {
-  await exigirUsuario(['contador', 'colaborador']);
+  const usuario = await exigirUsuario(['contador', 'colaborador']);
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
   const { ok, error } = await searchParams;
@@ -52,16 +53,19 @@ export default async function Cobros({
       </p>
       <div className="fila" style={{ justifyContent: 'space-between' }}>
         <h1>Cobros de Mercado Pago</h1>
-        <form action={actualizarCobrosAccion.bind(null, id)}>
-          <button type="submit" className="secundario">
-            Actualizar ahora
-          </button>
-        </form>
+        <div className="fila">
+          {usuario.rol === 'contador' && <Link href={`/clientes/${id}/cobros/reglas`}>Reglas de clasificación</Link>}
+          <form action={actualizarCobrosAccion.bind(null, id)}>
+            <button type="submit" className="secundario">
+              Actualizar ahora
+            </button>
+          </form>
+        </div>
       </div>
       <Aviso ok={ok} error={error} />
       <p className="suave">
-        Lo que entró a la cuenta, sin los movimientos entre sus reservas. La clasificación es la propuesta inicial: todavía no
-        se factura nada desde acá.
+        Lo que entró a la cuenta, sin los movimientos entre sus reservas. La clasificación es una propuesta según las reglas del
+        cliente: todavía no se factura nada desde acá.
       </p>
       {lista.length === 0 ? (
         <p>Todavía no hay cobros importados.</p>

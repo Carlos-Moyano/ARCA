@@ -4,9 +4,10 @@
  */
 import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/index';
-import { clientes, conexionesMp, movimientos, type EstadoMovimiento, type TipoCobro } from '../db/schema';
+import { clientes, conexionesMp, movimientos, type TipoCobro } from '../db/schema';
 import { direccion, MercadoPago } from './client';
-import { documentoCorresponde, tokenDe, type ConfigMp } from './conexion';
+import { tokenDe, type ConfigMp } from './conexion';
+import { clasificar, reglasDe } from './reglas';
 
 const DIA_MS = 86_400_000;
 /** La primera importación trae un mes: lo anterior ya no se puede facturar con su fecha. */
@@ -24,13 +25,6 @@ export function tipoDeCobro(p: any): TipoCobro {
   return 'otro';
 }
 
-/** Lo que se propone de entrada; después se corrige a mano. */
-export function clasificar(tipo: TipoCobro, documentoPagador: string | undefined, cuit: string): { estado: EstadoMovimiento; motivo: string | null } {
-  if (documentoCorresponde(documentoPagador, cuit)) return { estado: 'no_venta', motivo: 'cuenta_propia' };
-  if (tipo === 'qr' || tipo === 'point' || tipo === 'link') return { estado: 'venta', motivo: null };
-  return { estado: 'pendiente', motivo: null };
-}
-
 export async function importarMovimientos(db: Db, clienteId: number, mp: BuscadorDePagos, ahora = new Date()) {
   const [fila] = await db
     .select({ cuit: clientes.cuit, mpUserId: conexionesMp.mpUserId, importado: conexionesMp.importado })
@@ -43,6 +37,7 @@ export async function importarMovimientos(db: Db, clienteId: number, mp: Buscado
   const desde = new Date(fila.importado ? fila.importado.getTime() - DIA_MS : ahora.getTime() - DIAS_INICIALES * DIA_MS);
   const pagos = await mp.buscarPagos(desde, ahora, 10_000, fila.importado ? 'date_last_updated' : 'date_created');
 
+  const reglas = await reglasDe(db, clienteId);
   let nuevos = 0;
   for (const p of pagos) {
     if (direccion(p, Number(fila.mpUserId)) !== 'entrante') continue;
@@ -80,7 +75,7 @@ export async function importarMovimientos(db: Db, clienteId: number, mp: Buscado
         pagadorNombre: nombre || null,
         pagadorEmail: porCvu ? null : (p.payer?.email ?? null),
         descripcion: p.description ?? null,
-        ...clasificar(tipo, documento, fila.cuit),
+        ...clasificar({ tipo, bruto: Number(p.transaction_amount), documento, nombre }, reglas, fila.cuit),
         ...cambiante,
       })
       // Al repetirse no se toca la clasificación: puede estar corregida a mano.

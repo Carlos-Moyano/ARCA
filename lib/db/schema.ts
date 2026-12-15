@@ -224,11 +224,44 @@ export const movimientos = pgTable(
     estadoMp: text('estado_mp').notNull(),
     estado: text('estado').$type<EstadoMovimiento>().notNull(),
     motivo: text('motivo'),
+    /** Quién fijó la clasificación: las reglas del cliente (se rehace si cambian) o una persona (no se toca). */
+    origen: text('origen').$type<'regla' | 'manual'>().notNull().default('regla'),
     creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
     actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('movimientos_unico').on(t.clienteId, t.mpId), index('movimientos_cliente_fecha').on(t.clienteId, t.fecha)],
 );
+
+/** Ajustes de clasificación de cada cliente. Sin fila rigen los iniciales (lib/mercadopago/reglas.ts). */
+export const reglasCobros = pgTable('reglas_cobros', {
+  clienteId: integer('cliente_id')
+    .primaryKey()
+    .references(() => clientes.id),
+  /** Los cobros por menos de este importe bruto no se proponen como venta. */
+  montoMinimo: numeric('monto_minimo', { precision: 14, scale: 2 }),
+  /** Tipos de cobro que se proponen como venta. */
+  tiposVenta: jsonb('tipos_venta').$type<TipoCobro[]>().notNull(),
+  actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Remitentes cuyas transferencias no son venta. Se reconocen por documento o, si no, por nombre. */
+export const remitentesExcluidos = pgTable(
+  'remitentes_excluidos',
+  {
+    id: serial('id').primaryKey(),
+    clienteId: integer('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    documento: text('documento'),
+    nombre: text('nombre'),
+    motivo: text('motivo').notNull(),
+    creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('remitentes_excluidos_cliente').on(t.clienteId)],
+);
+
+export type ReglasCobros = typeof reglasCobros.$inferSelect;
+export type RemitenteExcluido = typeof remitentesExcluidos.$inferSelect;
 
 export type ConexionMp = typeof conexionesMp.$inferSelect;
 export type Movimiento = typeof movimientos.$inferSelect;
