@@ -15,6 +15,7 @@ import { Aviso, EtiquetaComprobante, EtiquetaDelegacion } from '../../componente
 import { CamposCliente } from '../campos-cliente';
 import { FormularioFactura } from './formulario-factura';
 import { TarjetaMercadoPago } from './tarjeta-mercadopago';
+import { contarSinConfirmar } from '../../../lib/mercadopago/bandeja';
 import { conexionDe } from '../../../lib/mercadopago/conexion';
 import { faltaCsv } from '../../../lib/categorias/historial';
 import { SubirHistorial } from '../../historial/formulario';
@@ -121,7 +122,7 @@ export default async function DetalleCliente({
         </section>
       )}
 
-      <TarjetaMercadoPago clienteId={id} conexion={await conexionDe(db, id)} estudio={estudio} />
+      <TarjetaMercadoPago clienteId={id} conexion={await conexionDe(db, id)} estudio={estudio} sinConfirmar={await contarSinConfirmar(db, id)} />
 
       <section className="tarjeta">
         <h2>Emitir comprobante</h2>

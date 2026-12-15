@@ -117,8 +117,8 @@ export default async function Cobros({
                           <Link href={`/clientes/${id}/cobros/${m.id}`}>No informado · ver datos</Link>
                           <div className="suave">
                             {retencionDe(m) > 0
-                              ? `Con retención de ${pesos(retencionDe(m))}: probablemente de un tercero`
-                              : 'Sin retención: puede ser propia'}
+                              ? `Con retención de ${pesos(retencionDe(m))}: no es de una cuenta propia`
+                              : 'Sin retención: no se sabe'}
                           </div>
                         </>
                       ) : (

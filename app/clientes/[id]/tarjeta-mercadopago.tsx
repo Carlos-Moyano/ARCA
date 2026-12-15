@@ -3,7 +3,7 @@ import type { ConexionMp } from '../../../lib/db/schema';
 import { configMp, firmarEstado, DIAS_DEL_ENLACE } from '../../../lib/mercadopago/conexion';
 import { desconectarMpAccion } from './mercadopago/acciones';
 
-export function TarjetaMercadoPago({ clienteId, conexion, estudio }: { clienteId: number; conexion: ConexionMp | null; estudio: boolean }) {
+export function TarjetaMercadoPago({ clienteId, conexion, estudio, sinConfirmar = 0 }: { clienteId: number; conexion: ConexionMp | null; estudio: boolean; sinConfirmar?: number }) {
   const config = configMp();
   if (!config) {
     return estudio ? (
@@ -44,6 +44,9 @@ export function TarjetaMercadoPago({ clienteId, conexion, estudio }: { clienteId
         ))}
       {conexion && (
         <div className="fila" style={{ marginTop: 12 }}>
+          <Link href={`/clientes/${clienteId}/bandeja`}>
+            Cobros por confirmar{sinConfirmar > 0 ? ` (${sinConfirmar})` : ""}
+          </Link>
           {estudio && <Link href={`/clientes/${clienteId}/cobros`}>Ver cobros</Link>}
           {estudio && conectada && <Link href={`/clientes/${clienteId}/mercadopago`}>Probar lectura de movimientos</Link>}
           <form action={desconectarMpAccion.bind(null, clienteId)}>

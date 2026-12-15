@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { obtenerDb } from '../../../../../lib/db/index';
 import { clientes, type TipoCobro } from '../../../../../lib/db/schema';
 import { exigirUsuario } from '../../../../../lib/web/sesion';
+import { sugerenciasDeReglas } from '../../../../../lib/mercadopago/bandeja';
 import { MOTIVOS_DE_REMITENTE, reglasDe, remitentesDe } from '../../../../../lib/mercadopago/reglas';
 import { Aviso } from '../../../../componentes';
 import { agregarRemitenteAccion, guardarAjustesAccion, quitarRemitenteAccion } from './acciones';
@@ -35,6 +36,7 @@ export default async function Reglas({
   if (!cliente) notFound();
   const reglas = await reglasDe(db, id);
   const remitentes = await remitentesDe(db, id);
+  const sugerencias = await sugerenciasDeReglas(db, id);
 
   return (
     <>
@@ -48,6 +50,25 @@ export default async function Reglas({
         corrigió a mano. Siempre rige primero &ldquo;cuenta propia&rdquo; (el pagador tiene el documento del cliente), después los
         remitentes excluidos, el monto mínimo y por último el tipo de cobro.
       </p>
+
+      {sugerencias.length > 0 && (
+        <section className="tarjeta">
+          <h2>Reglas sugeridas</h2>
+          <p className="suave">Remitentes que el cliente ya descartó más de una vez. Si los agregás, no hace falta marcarlos de nuevo.</p>
+          {sugerencias.map((x) => (
+            <form key={x.documento ?? x.nombre} action={agregarRemitenteAccion.bind(null, id)} className="fila">
+              <input type="hidden" name="documento" value={x.documento ?? ''} />
+              <input type="hidden" name="nombre" value={x.nombre ?? ''} />
+              <input type="hidden" name="motivo" value={x.motivo} />
+              <span>
+                ¿Excluir siempre a {x.nombre ?? x.documento}
+                {x.nombre && x.documento ? ` (${x.documento})` : ''}? Lo descartó {x.veces} veces ({MOTIVOS_DE_REMITENTE[x.motivo] ?? x.motivo}).
+              </span>
+              <button type="submit">Agregar regla</button>
+            </form>
+          ))}
+        </section>
+      )}
 
       <form action={guardarAjustesAccion.bind(null, id)} className="tarjeta">
         <h2>Qué se propone como venta</h2>

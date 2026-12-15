@@ -7,6 +7,8 @@ import { conectar, configMp, type PedirMp } from '../lib/mercadopago/conexion';
 import { importarMovimientos, importarPendientes, type BuscadorDePagos } from '../lib/mercadopago/movimientos';
 import { movimientosDe, retencionDe, totalesPorMes } from '../lib/mercadopago/totales';
 import { datosDelPago } from '../lib/mercadopago/exploracion';
+import { auditoria } from '../lib/db/schema';
+import { bandejaDe, confirmar, confirmarPropuestas, contarSinConfirmar, sugerenciasDeReglas } from '../lib/mercadopago/bandeja';
 import {
   agregarRemitente,
   clasificar,
@@ -173,12 +175,12 @@ describe('reglas de clasificación', () => {
     const ana = await agregarRemitente(db, clienteId, { nombre: 'ana prueba', motivo: 'familiar' });
     await agregarRemitente(db, clienteId, { nombre: 'Beto Prueba', motivo: 'prestamo' });
     await guardarAjustes(db, clienteId, { montoMinimo: 60, tiposVenta: ['qr', 'point', 'link'] });
-    expect(await reaplicar(db, clienteId, '20-39861670-8')).toBe(2);
+    expect(await reaplicar(db, clienteId, '20398616708')).toBe(2);
     expect(await estados()).toEqual({ 21: 'no_venta:remitente_excluido', 22: 'venta', 23: 'no_venta:remitente_excluido', 4: 'venta' });
 
     // Sacar al remitente deja a Ana según monto y tipo; el cobro chico queda bajo el mínimo.
     await quitarRemitente(db, clienteId, ana.id);
-    expect(await reaplicar(db, clienteId, '20-39861670-8')).toBe(2);
+    expect(await reaplicar(db, clienteId, '20398616708')).toBe(2);
     expect(await estados()).toMatchObject({ 21: 'pendiente', 23: 'no_venta:monto_minimo' });
     expect((await remitentesDe(db, clienteId)).length).toBe(1);
 
@@ -186,5 +188,66 @@ describe('reglas de clasificación', () => {
     await importarMovimientos(db, clienteId, buscador([con(24, 'Beto', 10), con(25, 'Carla', 500)]), new Date(AHORA.getTime() + 86_400_000));
     expect(await estados()).toMatchObject({ 24: 'no_venta:remitente_excluido', 25: 'pendiente' });
     expect(await reglasDe(db, clienteId)).toMatchObject({ montoMinimo: 60, tiposVenta: ['qr', 'point', 'link'] });
+  });
+});
+
+describe('bandeja del cliente', () => {
+  const de = (id: number, nombre: string, documento?: string, monto = 100) =>
+    pago(id, {
+      ...transferencia,
+      transaction_amount: monto,
+      date_approved: `2026-12-${String(id - 30).padStart(2, '0')}T12:00:00Z`,
+      payer: { id: String(id), first_name: nombre, last_name: 'Prueba', ...(documento ? { identification: { type: 'DNI', number: documento } } : {}) },
+    });
+  const qr = pago(4, { operation_type: 'regular_payment', point_of_interaction: { type: 'INSTORE' } });
+  const mov = async (mpId: string) => (await movimientosDe(db, clienteId)).find((m) => m.mpId === mpId)!;
+
+  beforeEach(async () => {
+    await importarMovimientos(db, clienteId, buscador([qr, de(31, 'Ana', '11111111'), de(32, 'Ana', '11111111'), de(33, 'Ana', '11111111'), pago(8, { ...transferencia, payer: { id: '8', identification: { type: 'DNI', number: '39861670' } } })]), AHORA);
+  });
+
+  it('lista lo no confirmado, lo más viejo primero, y confirmar lo saca', async () => {
+    expect(await contarSinConfirmar(db, clienteId)).toBe(5);
+    expect((await bandejaDe(db, clienteId))[0]!.mpId).toBe('31');
+    await confirmar(db, clienteId, (await mov('4')).id, { estado: 'venta' }, null);
+    expect(await mov('4')).toMatchObject({ estado: 'venta', origen: 'manual', motivo: null });
+    expect(await contarSinConfirmar(db, clienteId)).toBe(4);
+    const [registro] = await db.select().from(auditoria).where(eq(auditoria.accion, 'movimiento.clasificado'));
+    expect(registro!.detalle).toMatchObject({ antes: { estado: 'venta', origen: 'regla' }, despues: { estado: 'venta' } });
+  });
+
+  it('exige un motivo válido, un cobro del cliente y que no esté devuelto', async () => {
+    const id = (await mov('4')).id;
+    await expect(confirmar(db, clienteId, id, { estado: 'no_venta', motivo: 'inventado' }, null)).rejects.toThrow('motivo');
+    await expect(confirmar(db, clienteId + 1, id, { estado: 'venta' }, null)).rejects.toThrow('no existe');
+    await db.update(movimientos).set({ estadoMp: 'refunded' }).where(eq(movimientos.id, id));
+    await expect(confirmar(db, clienteId, id, { estado: 'venta' }, null)).rejects.toThrow('devolvió');
+    expect(await contarSinConfirmar(db, clienteId)).toBe(4);
+  });
+
+  it('dar por buenas las propuestas deja las pendientes para después', async () => {
+    // El QR es venta y el 8 es cuenta propia: esos dos se confirman; los tres de Ana quedan a confirmar.
+    expect(await confirmarPropuestas(db, clienteId, null)).toBe(2);
+    expect(await contarSinConfirmar(db, clienteId)).toBe(3);
+    expect(await confirmarPropuestas(db, clienteId, null)).toBe(0);
+  });
+
+  it('lo confirmado a mano no lo rehacen las reglas', async () => {
+    await confirmar(db, clienteId, (await mov('31')).id, { estado: 'venta' }, null);
+    await agregarRemitente(db, clienteId, { documento: '11111111', motivo: 'familiar' });
+    expect(await reaplicar(db, clienteId, '20398616708')).toBe(2);
+    expect(await mov('31')).toMatchObject({ estado: 'venta' });
+    expect(await mov('32')).toMatchObject({ estado: 'no_venta', motivo: 'remitente_excluido' });
+  });
+
+  it('sugiere la regla después de descartar dos veces al mismo remitente, solo si no la tiene', async () => {
+    const descartar = (n: string, motivo: string) => async () => confirmar(db, clienteId, (await mov(n)).id, { estado: 'no_venta', motivo }, null);
+    await descartar('31', 'prestamo')();
+    expect(await sugerenciasDeReglas(db, clienteId)).toEqual([]);
+    await descartar('32', 'familiar')();
+    await descartar('33', 'familiar')();
+    expect(await sugerenciasDeReglas(db, clienteId)).toEqual([{ documento: '11111111', nombre: 'Ana Prueba', motivo: 'familiar', veces: 3 }]);
+    await agregarRemitente(db, clienteId, { documento: '11111111', motivo: 'familiar' });
+    expect(await sugerenciasDeReglas(db, clienteId)).toEqual([]);
   });
 });

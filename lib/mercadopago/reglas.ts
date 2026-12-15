@@ -9,17 +9,17 @@ import { documentoCorresponde } from './conexion';
 
 export const TIPOS_DE_VENTA_INICIALES: TipoCobro[] = ['qr', 'point', 'link'];
 
-/** Con qué se cargan los motivos de un remitente que no es venta. */
+/** Por qué algo que entró a la cuenta no es una venta: lo que se elige al marcarlo y al excluir a un remitente. */
 export const MOTIVOS_DE_REMITENTE: Record<string, string> = {
+  cuenta_propia: 'Cuenta propia',
   prestamo: 'Préstamo',
-  familiar: 'Familiar o amigo',
   reintegro: 'Reintegro',
+  familiar: 'Familiar o amigo',
   otro: 'Otro',
 };
 
-/** Texto de cada motivo con el que una regla deja algo como no venta. */
+/** Texto de cada motivo con el que algo queda como no venta, sea por una regla o por una persona. */
 export const MOTIVOS: Record<string, string> = {
-  cuenta_propia: 'Cuenta propia',
   remitente_excluido: 'Remitente excluido',
   monto_minimo: 'Bajo el monto mínimo',
   ...MOTIVOS_DE_REMITENTE,

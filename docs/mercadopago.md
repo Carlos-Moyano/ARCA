@@ -56,6 +56,18 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
   remitente, así que no se pueden excluir por esta vía.
 - Sin ajustes se aplican las iniciales (`lib/mercadopago/reglas.ts`).
 
+## Bandeja del cliente
+
+- **Cobros por confirmar** (en la ficha del cliente, con el número de pendientes). La ven el cliente y el estudio; el cliente
+  solo la suya. Lista lo que entró y nadie confirmó (`origen` = regla), lo más viejo primero.
+- Cada cobro: **Es una venta**, o **No es una venta** con un motivo (cuenta propia, préstamo, reintegro, familiar, otro).
+  Eso fija la clasificación (`origen` = manual): las reglas no la vuelven a tocar. Queda en la auditoría con el estado anterior.
+- **Dar por buenas las propuestas** confirma de una vez lo que las reglas ya propusieron; los "a confirmar" se hacen uno por uno.
+- **Aprendizaje:** si el cliente descarta dos veces al mismo remitente, en **Reglas de clasificación** aparece la sugerencia
+  "¿Excluir siempre a...?". La agrega el contador (el cliente no cambia reglas). Solo vale para remitentes que Mercado Pago
+  identifica: en las transferencias bancarias no dice quién mandó.
+- Todavía no factura nada ni avisa al cliente: eso es el cierre diario (punto 5). Tampoco hay recordatorios ni escalado al contador.
+
 ## Retención de Ingresos Brutos como pista
 
 - La RG 9/2022 de la Comisión Arbitral (leída completa) solo crea el sistema SIRCUPA: **no trae las exclusiones**. Esas las

@@ -68,7 +68,15 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 
 - `lib/mercadopago/movimientos.ts`, tabla `movimientos` (migración `0006`), pantalla **Ver cobros** por cliente.
 - Sin webhooks todavía: barrido por cron cada hora. Los webhooks quedan para sumar el tiempo real.
-- Sigue: reglas configurables por cliente (punto 3) y bandeja diaria (punto 4).
+## Fase 3, punto 3: reglas por cliente
+
+- `lib/mercadopago/reglas.ts`, tablas `reglas_cobros` y `remitentes_excluidos`, columna `movimientos.origen` (migración `0008`).
+  Pantalla **Ver cobros → Reglas de clasificación**, solo para el contador. Detalle en `docs/mercadopago.md`.
+
+## Fase 3, punto 4: bandeja del cliente
+
+- `lib/mercadopago/bandeja.ts` y pantalla `/clientes/[id]/bandeja` ("Cobros por confirmar"), también para el usuario cliente.
+- Sigue: cierre diario con la emisión (punto 5), simulación (6), devoluciones (7) y envío de la factura (8).
 
 ## Cómo correr en local
 
