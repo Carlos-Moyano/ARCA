@@ -80,8 +80,16 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - El comprobante queda vinculado al cobro (`movimientos.comprobante_id`; en **Ver cobros** se ve su estado y número), así que
   un cobro nunca se factura dos veces. Un cobro devuelto del todo no se factura; uno devuelto en parte, por la diferencia.
 - No se manda la factura al comprador: eso es el punto 8.
-- **Plazo de fechado:** se puede emitir con la fecha del cobro hasta 5 días después para productos y 10 para servicios
-  (`PLAZO_DE_FECHADO`; **falta contrastarlo con la norma de ARCA**). Pasado ese plazo el cobro no se factura solo.
+- **Plazo de fechado** (manual del web service de ARCA, WSFEv1, campo `CbteFch` y validación 10016, leído el 15/12/2026):
+  la fecha del comprobante puede ir hasta 5 días antes o después de la fecha de envío para productos (concepto 1) y hasta
+  10 para servicios o ambos (conceptos 2 y 3). Pasado ese plazo el cobro no se factura solo (`PLAZO_DE_FECHADO`).
+  - Para productos el manual agrega que la fecha «no podrá exceder el mes de presentación». Se entiende que no puede ser de
+    un mes posterior, algo que un cobro nunca es. Una página de ARCA sobre exportación de servicios habla de fechas dentro
+    del mismo mes calendario: si se aplicara a los productos, un cobro de fin de mes no se podría facturar en el mes
+    siguiente. **No está aclarado**; afecta solo a clientes con concepto 1 y cobros de los últimos días del mes.
+  - La misma validación exige que la fecha sea **mayor o igual a la del último comprobante emitido para ese tipo y punto de
+    venta**. Por eso un cobro más viejo que la última factura del punto de venta no se factura solo: se avisa al contador.
+    Pasa, por ejemplo, si el cliente confirma tarde un cobro de ayer cuando ya se facturó uno de hoy.
 - **Aviso al contador** (un mail por contador y por día, cada cosa una sola vez): cobros sin confirmar a 2 días o menos de
   vencer el plazo, o ya vencidos; cobros confirmados que no se pudieron facturar (plazo vencido, importe que exige identificar
   al comprador, etc.); facturas que ARCA rechazó. Si falta configurar el envío de mails, queda sin marcar y se avisa después.

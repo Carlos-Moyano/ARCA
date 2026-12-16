@@ -2,7 +2,7 @@
  * Cierre diario: factura lo que el cliente confirmó como venta, con la fecha del cobro, y avisa al contador de lo que
  * no se pudo facturar o está por vencer. Solo corre para los clientes con el cierre activado. Ver docs/mercadopago.md.
  */
-import { and, eq, gte, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/index';
 import { clientes, comprobantes, movimientos, reglasCobros, usuarios, type Cliente, type Movimiento } from '../db/schema';
 import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe';
@@ -142,12 +142,31 @@ async function cerrarCliente(db: Db, cliente: Cliente, ajustes: AjustesDeCierre,
       ),
     )
     .orderBy(movimientos.fecha);
+  // ARCA no deja emitir con una fecha anterior a la del último comprobante del mismo tipo y punto de venta (error 10016).
+  const [ultimo] = await db
+    .select({ fecha: comprobantes.fecha })
+    .from(comprobantes)
+    .where(
+      and(
+        eq(comprobantes.clienteId, cliente.id),
+        eq(comprobantes.tipo, TIPO_CBTE.facturaC),
+        eq(comprobantes.puntoVenta, cliente.puntoVenta),
+        ne(comprobantes.estado, 'rechazado'),
+      ),
+    )
+    .orderBy(desc(comprobantes.fecha))
+    .limit(1);
   const alDia = new Map<string, Movimiento[]>();
   for (const m of porFacturar) {
     if (importeDe(m) <= 0) continue;
     const dia = fechaArca(m.fecha);
-    if (hoy > ultimoDiaParaFacturar(dia, cliente.concepto)) {
-      const error = 'Venció el plazo de ARCA para fechar la factura con el día del cobro';
+    const error =
+      hoy > ultimoDiaParaFacturar(dia, cliente.concepto)
+        ? 'Venció el plazo de ARCA para fechar la factura con el día del cobro'
+        : ultimo && dia < ultimo.fecha
+          ? `Ya hay una factura con fecha ${fechaLegible(ultimo.fecha)} y ARCA no deja emitir una con fecha anterior en el mismo punto de venta`
+          : null;
+    if (error) {
       await db.update(movimientos).set({ facturacionError: error }).where(eq(movimientos.id, m.id));
       avisar(m, `${fechaLegible(dia)}, ${pesos(importeDe(m))}: ${error}.`);
       res.conProblemas++;

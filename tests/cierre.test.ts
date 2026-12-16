@@ -155,6 +155,18 @@ describe('cierre diario', () => {
     expect(mails).toHaveLength(1);
   });
 
+  it("no fecha hacia atrás de la última factura del punto de venta, que ARCA rechazaría", async () => {
+    await activar();
+    await db.insert(comprobantes).values({ clienteId, tipo: 11, puntoVenta: 2, numero: 1, fecha: "20261213", concepto: 2, docTipo: 99, docNro: "0", condicionIvaReceptor: 5, importe: "100.00", estado: "emitido" });
+    const atras = await cobro("20261212", 500);
+    const mismoDia = await cobro("20261213", 600);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ facturas: 1, conProblemas: 1 });
+    expect((await fila(atras.id)).facturacionError).toContain("fecha anterior");
+    expect((await fila(atras.id)).comprobanteId).toBeNull();
+    expect((await fila(mismoDia.id)).comprobanteId).not.toBeNull();
+    expect(mails[0]!.texto).toContain("fecha anterior");
+  });
+
   it('avisa de lo que sigue sin confirmar cuando falta poco, y si no hay mail lo deja para después', async () => {
     await activar();
     const urgente = await cobro('20261205', 1000, { origen: 'regla' }); // se puede fechar hasta el 15/12
