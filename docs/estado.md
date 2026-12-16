@@ -94,6 +94,15 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
   la manda. No en la factura global ni en transferencias bancarias. Con esto se cierra la Fase 3.
 - Sigue: Fase 4 según `docs/plan.md`; antes de encender la emisión real, auditoría de código.
 
+## Auditoría de código: bloque 1 (blindaje fiscal)
+
+- Hallazgos H-01 a H-05 y H-07 del informe (`docs/auditoria-informe.md`) corregidos, con pruebas de concurrencia. Detalle en
+  `docs/mercadopago.md`, sección "Seguridad de la emisión". Migración `0013` (tabla `bloqueos`, índices y clave foránea).
+- No se agregaron restricciones `CHECK` en la base (importe positivo, acreditado menor o igual a devuelto): podrían romper la migración
+  con datos importados o la importación de Mercado Pago; el control está en el código.
+- Pendiente: bloque 2 (contraseña inicial en la URL, login sin límite de intentos, OAuth de Mercado Pago, cabeceras) y bloque 3
+  (devoluciones rechazadas y contracargos, límites de memoria del zip, TLS, pruebas de autorización).
+
 ## Cómo correr en local
 
 ```bash

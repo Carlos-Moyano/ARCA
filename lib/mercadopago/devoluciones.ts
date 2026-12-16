@@ -58,6 +58,20 @@ export async function emitirNotaDeCredito(db: Db, clienteId: number, movimientoI
   const hoy = aIso(fechaArca(ahora));
   let notaId = 0;
   await db.transaction(async (tx) => {
+    // Primero se reserva lo devuelto: solo gana quien lo encuentra tal como lo leyó. Un doble clic, o dos pestañas, no
+    // pueden acreditar dos veces lo mismo (la segunda espera a la primera y después no encuentra nada).
+    const [reservado] = await tx
+      .update(movimientos)
+      .set({ devolucionAcreditada: movimiento.devuelto, actualizado: new Date() })
+      .where(
+        and(
+          eq(movimientos.id, movimientoId),
+          eq(movimientos.devolucionAcreditada, movimiento.devolucionAcreditada),
+          eq(movimientos.devuelto, movimiento.devuelto),
+        ),
+      )
+      .returning({ id: movimientos.id });
+    if (!reservado) throw new Error('Esa devolución ya se está acreditando o cambió: actualizá la pantalla y revisá de nuevo');
     const nota = await crearComprobante(
       tx as unknown as Db,
       {
@@ -82,10 +96,6 @@ export async function emitirNotaDeCredito(db: Db, clienteId: number, movimientoI
       'mercadopago',
     );
     notaId = nota.id;
-    await tx
-      .update(movimientos)
-      .set({ devolucionAcreditada: sql`${movimientos.devolucionAcreditada} + ${pendiente.importe.toFixed(2)}`, actualizado: new Date() })
-      .where(eq(movimientos.id, movimientoId));
   });
   await registrar(db, {
     usuarioId,

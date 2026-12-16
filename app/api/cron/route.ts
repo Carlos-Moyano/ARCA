@@ -8,7 +8,7 @@ import { resumenDeLaSemana } from '../../../lib/categorias/resumen';
 import { enviarFacturasPendientes } from '../../../lib/facturacion/envio';
 import { sincronizarPendientes } from '../../../lib/facturacion/sincronizacion';
 import { configMp, mantenimientoMp } from '../../../lib/mercadopago/conexion';
-import { importarPendientes } from '../../../lib/mercadopago/movimientos';
+import { importarClienteAhora, importarPendientes } from '../../../lib/mercadopago/movimientos';
 import { cierreDiario } from '../../../lib/mercadopago/cierre';
 
 /**
@@ -25,19 +25,19 @@ export async function POST(req: Request) {
   const db = await obtenerDb();
   const wsfe = await wsfeDeLaApp(db);
   const enviar = enviadorDeMail();
-  // El cierre va antes de la cola: lo que crea se emite en esta misma pasada.
-  const cierre = wsfe ? await cierreDiario(db, enviar) : null;
-  // Después la cola, para que los avisos cuenten lo que se acaba de emitir.
-  const cola = wsfe ? await procesarCola(db, wsfe) : null;
-  // Antes de los avisos, para que cuenten también lo facturado por fuera.
+  // Primero lo que viene de afuera, para que el cierre decida con datos frescos: las devoluciones y los permisos de Mercado
+  // Pago, y lo que el cliente facturó por otro lado (si no, el cierre no vería esas facturas y fecharía hacia atrás).
+  const mp = configMp();
+  const mercadoPago = mp ? await mantenimientoMp(db, mp, enviar) : null;
+  const movimientos = mp ? await importarPendientes(db, mp) : null;
   const historial = wsfe ? await sincronizarPendientes(db, wsfe) : null;
+  // Después el cierre, que antes de cerrar a cada cliente vuelve a traer sus cobros: una devolución de hace minutos se ve.
+  const cierre = wsfe ? await cierreDiario(db, enviar, new Date(), mp ? async (c) => void (await importarClienteAhora(db, mp, c.id)) : undefined) : null;
+  // La cola después del cierre: lo que crea se emite en esta misma pasada.
+  const cola = wsfe ? await procesarCola(db, wsfe) : null;
   const facturas = enviar ? await enviarFacturasPendientes(db, enviar) : null;
   const avisos = enviar ? await avisosDelDia(db, enviar) : null;
   const resumen = enviar ? await resumenDeLaSemana(db, enviar) : null;
-  const mp = configMp();
-  const mercadoPago = mp ? await mantenimientoMp(db, mp, enviar) : null;
-  // Después del mantenimiento, para usar los permisos recién renovados.
-  const movimientos = mp ? await importarPendientes(db, mp) : null;
   if (!wsfe) return Response.json({ error: 'ARCA sin configurar', cierre, facturas, avisos, resumen, mercadoPago, movimientos }, { status: 503 });
   return Response.json({ cierre, cola, historial, facturas, avisos, resumen, mercadoPago, movimientos });
 }

@@ -92,6 +92,13 @@
       "when": 1797382234695,
       "tag": "0012_enviar_factura",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797390253612,
+      "tag": "0013_bloqueos_e_indices",
+      "breakpoints": true
     }
   ]
 }

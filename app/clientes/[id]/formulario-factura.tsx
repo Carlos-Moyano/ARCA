@@ -26,11 +26,14 @@ export function FormularioFactura({
   conceptoPorDefecto,
   limiteConsumidorFinal,
   facturas,
+  puedeAnular = false,
 }: {
   accion: (form: FormData) => void;
   conceptoPorDefecto: number;
   limiteConsumidorFinal: number;
   facturas: { id: number; etiqueta: string }[];
+  /** Solo el contador emite notas de crédito. */
+  puedeAnular?: boolean;
 }) {
   const [tipo, setTipo] = useState('11');
   const [docTipo, setDocTipo] = useState('99');
@@ -48,7 +51,7 @@ export function FormularioFactura({
           Tipo
           <select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
             <option value="11">Factura C</option>
-            <option value="13">Nota de crédito C</option>
+            {puedeAnular && <option value="13">Nota de crédito C</option>}
           </select>
         </label>
         {tipo === '13' && (

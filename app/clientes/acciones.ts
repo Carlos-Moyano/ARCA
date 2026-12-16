@@ -8,6 +8,7 @@ import { exigirAccesoCliente, exigirUsuario } from '../../lib/web/sesion';
 import { actualizarCliente, crearCliente, verificarDelegacion } from '../../lib/clientes';
 import { crearComprobante } from '../../lib/facturacion/nuevo-comprobante';
 import { procesarCola } from '../../lib/facturacion/emision';
+import { TIPO_CBTE } from '../../lib/arca/wsfe';
 import { configArca, wsfeDeLaApp } from '../../lib/arca/servicio';
 import { consultarPadron } from '../../lib/arca/padron';
 import { enviarComprobante, enviarFacturasPendientes } from '../../lib/facturacion/envio';
@@ -89,6 +90,10 @@ export async function verificarDelegacionAccion(id: number) {
 
 export async function emitirAccion(clienteId: number, form: FormData) {
   const u = await exigirAccesoCliente(clienteId);
+  // Anular una factura es una decisión del contador: el cliente y el colaborador no emiten notas de crédito.
+  if (Number(form.get('tipo')) === TIPO_CBTE.notaCreditoC && u.rol !== 'contador') {
+    volver(`/clientes/${clienteId}`, 'error', 'Las notas de crédito las emite el contador');
+  }
   const db = await obtenerDb();
   const wsfe = await wsfeDeLaApp(db);
   if (!wsfe) volver(`/clientes/${clienteId}`, 'error', SIN_ARCA);
@@ -111,6 +116,7 @@ export async function emitirAccion(clienteId: number, form: FormData) {
   }
   revalidatePath(`/clientes/${clienteId}`);
   if (r.emitidos > 0 || r.recuperados > 0) volver(`/clientes/${clienteId}`, 'ok', `Comprobante emitido${envio}`);
+  if (r.ocupada) volver(`/clientes/${clienteId}`, 'ok', 'El comprobante quedó en la cola: hay otra emisión en marcha y sale en los próximos minutos.');
   volver(
     `/clientes/${clienteId}`,
     'error',
@@ -159,6 +165,7 @@ export async function reintentarColaAccion(clienteId: number) {
   const wsfe = await wsfeDeLaApp(db);
   if (!wsfe) volver(`/clientes/${clienteId}`, 'error', SIN_ARCA);
   const r = await procesarCola(db, wsfe);
+  if (r.ocupada) volver(`/clientes/${clienteId}`, 'ok', 'Ya hay una pasada de la cola en marcha: probá de nuevo en unos minutos.');
   volver(`/clientes/${clienteId}`, 'ok', `Cola procesada: ${r.emitidos} emitidos, ${r.recuperados} recuperados, ${r.rechazados} rechazados, ${r.conError} con error.`);
 }
 

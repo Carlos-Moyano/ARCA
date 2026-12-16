@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { crear, type Db } from '../lib/db/index';
-import { clientes, comprobantes, configuracion } from '../lib/db/schema';
+import { bloqueos, clientes, comprobantes, configuracion } from '../lib/db/schema';
 import { procesarCola, type ServicioFacturacion } from '../lib/facturacion/emision';
 import { crearComprobante, CLAVE_LIMITE_CF } from '../lib/facturacion/nuevo-comprobante';
 import { crearCliente, importarHistorial, verificarDelegacion } from '../lib/clientes';
@@ -192,4 +192,49 @@ describe('clientes', () => {
     expect(await importarHistorial(db, clienteId, filas, null)).toEqual({ importados: 2, repetidos: 0 });
     expect(await importarHistorial(db, clienteId, filas, null)).toEqual({ importados: 0, repetidos: 2 });
   });
+});
+
+describe('cola de emisión: superposición', () => {
+  it('dos pasadas a la vez: una sola trabaja y cada comprobante se pide una vez a ARCA', async () => {
+    await crearComprobante(db, factura(100), null);
+    await crearComprobante(db, factura(200), null);
+    const [a, b] = await Promise.all([procesarCola(db, arca), procesarCola(db, arca)]);
+    expect([a.ocupada, b.ocupada].filter(Boolean)).toHaveLength(1);
+    expect(arca.pedidos).toBe(2);
+    const filas = await db.select().from(comprobantes).orderBy(comprobantes.id);
+    expect(filas.map((f) => [f.numero, f.estado])).toEqual([[1, 'emitido'], [2, 'emitido']]);
+    expect(await db.select().from(bloqueos)).toEqual([]);
+  });
+
+  it('una pasada ocupada no toca nada: los comprobantes siguen pendientes', async () => {
+    await crearComprobante(db, factura(100), null);
+    await db.insert(bloqueos).values({ clave: 'cola-de-emision', dueno: 'otro', hasta: new Date(Date.now() + 60_000) });
+    expect(await procesarCola(db, arca)).toMatchObject({ ocupada: true, emitidos: 0 });
+    expect(arca.pedidos).toBe(0);
+    expect((await db.select().from(comprobantes))[0]!.estado).toBe('pendiente');
+  });
+
+  it('si uno de la serie falla por un problema pasajero, los que le siguen esperan para no adelantarle la fecha', async () => {
+    await crearComprobante(db, { ...factura(100), fecha: '2026-12-13' }, null);
+    await crearComprobante(db, { ...factura(200), fecha: '2026-12-14' }, null);
+    arca.falla = 'error_arca';
+    const r = await procesarCola(db, arca);
+    expect(arca.pedidos).toBe(1); // el segundo ni se intentó
+    expect(r).toMatchObject({ emitidos: 0, conError: 1 });
+    expect((await db.select().from(comprobantes).orderBy(comprobantes.id)).map((c) => c.estado)).toEqual(['error', 'pendiente']);
+
+    arca.falla = 'ninguna';
+    expect(await procesarCola(db, arca)).toMatchObject({ emitidos: 2 });
+    expect((await db.select().from(comprobantes).orderBy(comprobantes.id)).map((c) => [c.numero, c.fecha])).toEqual([[1, '20261213'], [2, '20261214']]);
+  });
+
+  it('otro cliente no queda frenado por el error de uno', async () => {
+    const otro = (await crearCliente(db, { cuit: '20111111112', nombre: 'Otro cliente', puntoVenta: 3 }, null)).id;
+    await crearComprobante(db, { ...factura(100) }, null);
+    await crearComprobante(db, { ...factura(200), clienteId: otro }, null);
+    arca.falla = 'error_arca';
+    await procesarCola(db, arca);
+    expect(arca.pedidos).toBe(2); // uno por cada serie
+  });
+
 });

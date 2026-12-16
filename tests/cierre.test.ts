@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { crear, type Db } from '../lib/db/index';
-import { clientes, comprobantes, facturasSimuladas, movimientos, reglasCobros, usuarios } from '../lib/db/schema';
+import { bloqueos, clientes, comprobantes, facturasSimuladas, movimientos, reglasCobros, usuarios } from '../lib/db/schema';
 import { crearCliente } from '../lib/clientes';
 import {
   ajustesDeCierre,
   cierreDiario,
+  cierreSinBloqueo,
   diasEntre,
   emisionRealHabilitada,
   guardarCierre,
@@ -279,10 +280,99 @@ describe('simulación del cierre', () => {
     expect(await facturas()).toEqual([]);
 
     await habilitarEmisionReal(db, true, null);
-    await modo('activo');
+    await modo('activo', { simulados: 'emitir' });
     expect(await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000))).toMatchObject({ facturas: 1, simuladas: 0 });
     expect((await facturas()).map((c) => [c.fecha, c.importe])).toEqual([['20261213', '1000.00']]);
     expect((await fila(a.id)).comprobanteId).not.toBeNull();
+  });
+
+  it('al pasar a activo hay que elegir qué hacer con lo simulado, y no se emite nada sin elegir', async () => {
+    await modo('simulacion');
+    const a = await cobro('20261213', 1000);
+    await cierreDiario(db, enviar, NOCHE);
+    await habilitarEmisionReal(db, true, null);
+
+    await expect(modo('activo')).rejects.toThrow('Elegí qué hacer');
+    expect((await ajustesDeCierre(db, clienteId)).cierre).toBe('simulacion');
+    expect(await facturas()).toEqual([]);
+    expect((await fila(a.id)).simuladaId).not.toBeNull();
+  });
+
+  it('si el cliente ya los facturó por fuera, se pasa a activo sin emitir lo simulado', async () => {
+    await modo('simulacion');
+    const a = await cobro('20261213', 1000);
+    await cierreDiario(db, enviar, NOCHE);
+    await habilitarEmisionReal(db, true, null);
+    await modo('activo', { simulados: 'descartar' });
+
+    // Un cobro nuevo, de hoy, sí se factura; lo simulado queda como estaba.
+    const b = await cobro('20261214', 500);
+    expect(await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000))).toMatchObject({ facturas: 1 });
+    expect((await facturas()).map((c) => c.importe)).toEqual(['500.00']);
+    expect((await fila(a.id)).comprobanteId).toBeNull();
+    expect((await fila(b.id)).comprobanteId).not.toBeNull();
+  });
+
+  it('sin cobros simulados pendientes no pide ninguna decisión', async () => {
+    await modo('simulacion');
+    await habilitarEmisionReal(db, true, null);
+    await modo('activo');
+    expect((await ajustesDeCierre(db, clienteId)).cierre).toBe('activo');
+  });
+});
+
+describe('dos cierres a la vez', () => {
+  const activar = async () => {
+    await habilitarEmisionReal(db, true, null);
+    await guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false }, null);
+  };
+
+  it('con el bloqueo, el segundo no hace nada y el cobro se factura una sola vez', async () => {
+    await activar();
+    const a = await cobro('20261213', 1000);
+    const [r1, r2] = await Promise.all([cierreDiario(db, enviar, NOCHE), cierreDiario(db, enviar, NOCHE)]);
+    expect([r1.ocupado, r2.ocupado].filter(Boolean)).toHaveLength(1);
+    expect(await facturas()).toHaveLength(1);
+    expect((await fila(a.id)).comprobanteId).toBe((await facturas())[0]!.id);
+    expect(await db.select().from(bloqueos)).toEqual([]); // se soltó al terminar
+  });
+
+  it('aunque el bloqueo fallara, el cobro no se factura dos veces ni queda una factura huérfana', async () => {
+    await activar();
+    const a = await cobro('20261213', 1000);
+    await Promise.all([cierreSinBloqueo(db, enviar, NOCHE), cierreSinBloqueo(db, enviar, NOCHE)]);
+    const todas = await facturas();
+    expect(todas).toHaveLength(1);
+    const m = await fila(a.id);
+    expect(m.comprobanteId).toBe(todas[0]!.id);
+    expect(m.facturacionError).toBeNull();
+  });
+
+  it('un bloqueo vencido no frena el cierre; uno vigente sí', async () => {
+    await activar();
+    await cobro('20261213', 1000);
+    await db.insert(bloqueos).values({ clave: 'cierre-diario', dueno: 'otro', hasta: new Date(Date.now() + 60_000) });
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ ocupado: true, facturas: 0 });
+    expect(await facturas()).toEqual([]);
+
+    await db.update(bloqueos).set({ hasta: new Date(Date.now() - 1000) });
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ facturas: 1 });
+  });
+
+  it('antes de cerrar a cada cliente se trae lo último de Mercado Pago; si eso falla, ese cliente espera', async () => {
+    await activar();
+    await cobro('20261213', 1000);
+    const vistos: number[] = [];
+    await cierreDiario(db, enviar, NOCHE, async (c) => {
+      vistos.push(c.id);
+      throw new Error('Mercado Pago no contesta');
+    });
+    expect(vistos).toEqual([clienteId]);
+    expect(await facturas()).toEqual([]);
+    expect((await ajustesDeCierre(db, clienteId)).ultimoCierre).toBeNull();
+
+    // En la próxima pasada, con Mercado Pago andando, cierra.
+    expect(await cierreDiario(db, enviar, NOCHE, async () => {})).toMatchObject({ facturas: 1 });
   });
 });
 

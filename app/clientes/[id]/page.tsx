@@ -134,6 +134,7 @@ export default async function DetalleCliente({
             conceptoPorDefecto={cliente.concepto}
             limiteConsumidorFinal={limiteCF}
             facturas={facturasEmitidas}
+            puedeAnular={usuario.rol === 'contador'}
           />
         )}
       </section>

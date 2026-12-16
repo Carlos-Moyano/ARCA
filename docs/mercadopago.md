@@ -107,6 +107,28 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - Una factura rechazada no se rehace sola: el cobro sigue vinculado a ella y hay que resolverlo a mano.
 - Al pasar un cliente a activo conviene hacerlo de a uno y mirar el resultado el primer día.
 
+## Seguridad de la emisión (auditoría, bloque 1)
+
+Antes de encender la emisión real se corrigió lo que dejó la auditoría de código (`docs/auditoria-informe.md`):
+
+- **Una sola pasada a la vez.** El cierre diario y la cola de emisión toman un bloqueo con vencimiento (tabla `bloqueos`, `lib/bloqueo.ts`,
+  10 minutos). Si otra pasada está en marcha, la nueva no hace nada y el resultado dice `ocupado`/`ocupada`; los comprobantes siguen
+  pendientes y salen en la pasada siguiente. Si un proceso se cae, el bloqueo vence solo.
+- **Cada cobro se factura una vez, aunque el bloqueo fallara.** Al vincular los cobros a la factura solo se toman los que siguen libres;
+  si falta alguno, se deshace todo, incluida la factura.
+- **La cola no adelanta fechas.** Si un comprobante de una serie (cliente, punto de venta, tipo) falla por un problema pasajero, los que le
+  siguen esperan a la próxima pasada: ARCA rechaza fechas anteriores a la del último comprobante (error 10016). La recuperación de un
+  comprobante "emitiendo" solo toca los que siguen en ese estado.
+- **Lo simulado nunca se emite solo.** Al pasar un cliente a "activo" con cobros simulados que nunca se facturaron, hay que elegir:
+  *dejarlos sin facturar* (el cliente ya los facturó por fuera) o *emitirlos* con la fecha de su cobro. Sin elegir, no se activa.
+- **Orden del cron:** primero se trae lo de afuera (permisos y cobros de Mercado Pago, comprobantes de ARCA) y recién después se cierra,
+  emite y manda por mail. Además, antes de cerrar a cada cliente se vuelven a traer sus cobros, sin esperar la hora de la importación; si
+  eso falla, ese cliente espera a la próxima pasada.
+- **Notas de crédito:** solo las emite el contador. La factura que anulan tiene que ser una factura C emitida del mismo cliente, y entre
+  todas las notas (las rechazadas no cuentan) no pueden superar su importe; se controla con la factura bloqueada. La nota por una
+  devolución reserva primero lo devuelto: un doble clic o dos pestañas no la emiten dos veces.
+- Se agregaron índices (`movimientos` por factura y por simulación, `comprobantes` por factura asociada) y la clave foránea de la nota a su factura.
+
 ## Devoluciones
 
 - La importación ya trae lo devuelto (`movimientos.devuelto`). Un cobro devuelto del todo no se factura; uno devuelto en parte

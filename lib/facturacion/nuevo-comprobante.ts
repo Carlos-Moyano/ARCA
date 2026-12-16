@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/index';
 import { clientes, comprobantes, configuracion, type OrigenComprobante } from '../db/schema';
 import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe';
@@ -79,11 +79,50 @@ export async function validarComprobante(db: Db, datos: DatosComprobante) {
     }
   }
 
+  if (v.tipo === TIPO_CBTE.notaCreditoC) await validarNotaDeCredito(db, v.clienteId, v.asociadoId!, v.importe);
+
   return { v, cliente: { ...cliente, puntoVenta: cliente.puntoVenta } };
+}
+
+/**
+ * Una nota de crédito anula una factura C emitida del mismo cliente, y entre todas las notas no puede superar su importe.
+ * Con `bloquear` (dentro de una transacción) la factura queda bloqueada hasta el final, para que dos notas a la vez no
+ * pasen cada una por separado el tope.
+ */
+async function validarNotaDeCredito(db: Db, clienteId: number, asociadoId: number, importe: number, bloquear = false) {
+  const consulta = db.select().from(comprobantes).where(eq(comprobantes.id, asociadoId));
+  const [factura] = await (bloquear ? consulta.for('update') : consulta);
+  if (!factura || factura.clienteId !== clienteId) throw new Error('La factura que se quiere anular no existe');
+  if (factura.tipo !== TIPO_CBTE.facturaC) throw new Error('Una nota de crédito solo puede anular una factura C');
+  if (factura.estado !== 'emitido' || factura.numero === null) throw new Error('Solo se puede anular una factura ya emitida');
+  const [{ total }] = await db
+    .select({ total: sql<string>`coalesce(sum(${comprobantes.importe}), 0)` })
+    .from(comprobantes)
+    .where(and(eq(comprobantes.asociadoId, asociadoId), eq(comprobantes.tipo, TIPO_CBTE.notaCreditoC), ne(comprobantes.estado, 'rechazado')));
+  const disponible = Math.round((Number(factura.importe) - Number(total)) * 100) / 100;
+  if (importe > disponible + 0.005) {
+    throw new Error(
+      disponible <= 0
+        ? 'Esa factura ya está anulada por completo con otras notas de crédito'
+        : `La nota de crédito supera lo que queda por anular de esa factura (${disponible.toLocaleString('es-AR', { minimumFractionDigits: 2 })})`,
+    );
+  }
 }
 
 /** Valida y encola un comprobante. La emisión la hace procesarCola(). */
 export async function crearComprobante(db: Db, datos: DatosComprobante, usuarioId: number | null, origen: OrigenComprobante = 'manual') {
+  const { v } = await validarComprobante(db, datos);
+  // La nota de crédito se vuelve a controlar con la factura bloqueada, y se guarda en la misma transacción.
+  if (v.tipo === TIPO_CBTE.notaCreditoC) {
+    return db.transaction(async (tx) => {
+      await validarNotaDeCredito(tx as unknown as Db, v.clienteId, v.asociadoId!, v.importe, true);
+      return guardarComprobante(tx as unknown as Db, datos, usuarioId, origen);
+    });
+  }
+  return guardarComprobante(db, datos, usuarioId, origen);
+}
+
+async function guardarComprobante(db: Db, datos: DatosComprobante, usuarioId: number | null, origen: OrigenComprobante) {
   const { v, cliente } = await validarComprobante(db, datos);
   const aArca = (f?: string) => (f ? fechaArca(f.replace(/-/g, '')) : null);
   const [nuevo] = await db

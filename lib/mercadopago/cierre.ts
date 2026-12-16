@@ -5,11 +5,12 @@
  * además que el seguro general (CLAVE_EMISION_REAL) esté habilitado. Ver docs/mercadopago.md.
  */
 import { z } from 'zod';
-import { and, desc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/index';
 import { clientes, comprobantes, facturasSimuladas, movimientos, reglasCobros, usuarios, type Cliente, type Movimiento } from '../db/schema';
 import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe';
 import { registrar } from '../auditoria';
+import { conBloqueo } from '../bloqueo';
 import { MAX_INTENTOS } from '../facturacion/emision';
 import { crearComprobante, validarComprobante } from '../facturacion/nuevo-comprobante';
 import { fechaLegible } from '../facturacion/pdf';
@@ -68,11 +69,24 @@ export async function ajustesDeCierre(db: Db, clienteId: number): Promise<Ajuste
 
 export { CLAVE_EMISION_REAL, emisionRealHabilitada, habilitarEmisionReal };
 
-/** Cambia el modo del cierre de un cliente: apagado, simulación (no emite nada) o activo (emite, si el seguro general lo permite). */
+/** Cobros que la simulación dejó anotados como "se habría facturado" y que nunca se facturaron de verdad. */
+export async function simuladosSinFacturar(db: Db, clienteId: number): Promise<{ cobros: number; importe: number }> {
+  const filas = await db
+    .select()
+    .from(movimientos)
+    .where(and(eq(movimientos.clienteId, clienteId), isNotNull(movimientos.simuladaId), isNull(movimientos.comprobanteId), eq(movimientos.estadoMp, 'approved')));
+  return { cobros: filas.length, importe: Math.round(filas.reduce((t, m) => t + importeDe(m), 0) * 100) / 100 };
+}
+
+/**
+ * Cambia el modo del cierre de un cliente: apagado, simulación (no emite nada) o activo (emite, si el seguro general lo permite).
+ * Al pasar a activo con cobros simulados sin facturar, hay que elegir qué hacer con ellos: 'emitir' los emite con la fecha de
+ * su cobro (si el plazo de ARCA lo permite) y 'descartar' los deja sin facturar, porque el cliente ya los facturó por fuera.
+ */
 export async function guardarCierre(
   db: Db,
   clienteId: number,
-  ajustes: { cierre: ModoDeCierre; horaCierre: number; facturaGlobal: boolean; enviarFactura?: boolean },
+  ajustes: { cierre: ModoDeCierre; horaCierre: number; facturaGlobal: boolean; enviarFactura?: boolean; simulados?: 'emitir' | 'descartar' },
   usuarioId: number | null,
 ) {
   if (!Number.isInteger(ajustes.horaCierre) || ajustes.horaCierre < 0 || ajustes.horaCierre > 23) throw new Error('La hora tiene que estar entre 0 y 23');
@@ -84,6 +98,15 @@ export async function guardarCierre(
     if (cliente.delegacionEstado !== 'ok') throw new Error('La delegación del cliente no está verificada');
   }
   const antes = await ajustesDeCierre(db, clienteId);
+  let pendientes = { cobros: 0, importe: 0 };
+  if (ajustes.cierre === 'activo' && antes.cierre !== 'activo') {
+    pendientes = await simuladosSinFacturar(db, clienteId);
+    if (pendientes.cobros > 0 && ajustes.simulados !== 'emitir' && ajustes.simulados !== 'descartar') {
+      throw new Error(
+        `Hay ${pendientes.cobros} cobro(s) simulados por ${pesos(pendientes.importe)} que nunca se facturaron. Elegí qué hacer con ellos: emitirlos ahora, o dejarlos sin facturar si el cliente ya los facturó por fuera`,
+      );
+    }
+  }
   const valores = {
     cierre: ajustes.cierre,
     horaCierre: ajustes.horaCierre,
@@ -92,11 +115,26 @@ export async function guardarCierre(
     ...(antes.cierre !== ajustes.cierre ? { modoDesde: new Date() } : {}),
     actualizado: new Date(),
   };
-  await db
-    .insert(reglasCobros)
-    .values({ clienteId, tiposVenta: TIPOS_DE_VENTA_INICIALES, ...valores })
-    .onConflictDoUpdate({ target: reglasCobros.clienteId, set: valores });
-  await registrar(db, { usuarioId, accion: 'cierre.ajustes', entidad: 'cliente', entidadId: clienteId, detalle: { antes, despues: ajustes } });
+  await db.transaction(async (tx) => {
+    if (pendientes.cobros > 0 && ajustes.simulados === 'emitir') {
+      // Pasan a ser cobros comunes sin facturar: el próximo cierre los emite, con los mismos controles de plazo y de fechas.
+      await tx
+        .update(movimientos)
+        .set({ simuladaId: null, actualizado: new Date() })
+        .where(and(eq(movimientos.clienteId, clienteId), isNotNull(movimientos.simuladaId), isNull(movimientos.comprobanteId)));
+    }
+    await tx
+      .insert(reglasCobros)
+      .values({ clienteId, tiposVenta: TIPOS_DE_VENTA_INICIALES, ...valores })
+      .onConflictDoUpdate({ target: reglasCobros.clienteId, set: valores });
+  });
+  await registrar(db, {
+    usuarioId,
+    accion: 'cierre.ajustes',
+    entidad: 'cliente',
+    entidadId: clienteId,
+    detalle: { antes, despues: ajustes, ...(pendientes.cobros > 0 ? { simulados: ajustes.simulados, cobrosSimulados: pendientes.cobros } : {}) },
+  });
 }
 
 export interface ResumenCierre {
@@ -106,6 +144,8 @@ export interface ResumenCierre {
   simuladas: number;
   conProblemas: number;
   avisos: number;
+  /** Había otro cierre en marcha: este no hizo nada. */
+  ocupado?: boolean;
 }
 
 type Novedades = { lineas: string[]; marcar: number[]; devoluciones: { id: number; hasta: number }[] };
@@ -143,12 +183,18 @@ function datosDeFactura(cliente: Cliente, dia: string, cobros: Movimiento[], env
 async function facturar(db: Db, cliente: Cliente, dia: string, cobros: Movimiento[], enviarFactura: boolean) {
   await db.transaction(async (tx) => {
     const c = await crearComprobante(tx as unknown as Db, datosDeFactura(cliente, dia, cobros, enviarFactura), null, 'mercadopago');
-    await tx
+    const ids = cobros.map((m) => m.id);
+    // Solo cobros todavía libres: si otra corrida ya los facturó, este paso falla y se deshace todo (incluida la factura).
+    const tomados = await tx
       .update(movimientos)
       .set({ comprobanteId: c.id, facturacionError: null, actualizado: new Date() })
-      .where(inArray(movimientos.id, cobros.map((m) => m.id)));
+      .where(and(inArray(movimientos.id, ids), isNull(movimientos.comprobanteId), isNull(movimientos.simuladaId)))
+      .returning({ id: movimientos.id });
+    if (tomados.length !== ids.length) throw new Error(COBRO_YA_TOMADO);
   });
 }
+
+const COBRO_YA_TOMADO = 'Otra corrida del cierre ya tomó alguno de estos cobros';
 
 /** Lo mismo con los mismos controles, pero solo deja anotado qué se habría emitido: no crea ningún comprobante. */
 async function simular(db: Db, cliente: Cliente, dia: string, cobros: Movimiento[]) {
@@ -159,10 +205,13 @@ async function simular(db: Db, cliente: Cliente, dia: string, cobros: Movimiento
       .insert(facturasSimuladas)
       .values({ clienteId: cliente.id, fecha: dia, importe: datos.importe.toFixed(2), cobros: cobros.length })
       .returning();
-    await tx
+    const ids = cobros.map((m) => m.id);
+    const tomados = await tx
       .update(movimientos)
       .set({ simuladaId: s!.id, facturacionError: null, actualizado: new Date() })
-      .where(inArray(movimientos.id, cobros.map((m) => m.id)));
+      .where(and(inArray(movimientos.id, ids), isNull(movimientos.comprobanteId), isNull(movimientos.simuladaId)))
+      .returning({ id: movimientos.id });
+    if (tomados.length !== ids.length) throw new Error(COBRO_YA_TOMADO);
   });
 }
 
@@ -199,8 +248,8 @@ async function cerrarCliente(
         eq(movimientos.origen, 'manual'),
         eq(movimientos.estadoMp, 'approved'),
         isNull(movimientos.comprobanteId),
-        // Lo ya simulado no se simula de nuevo; al pasar a activo, sí se emite.
-        ...(real ? [] : [isNull(movimientos.simuladaId)]),
+        // Lo ya simulado no se vuelve a tocar: ni se simula de nuevo ni se emite solo. Al pasar a activo, el contador decide.
+        isNull(movimientos.simuladaId),
       ),
     )
     .orderBy(movimientos.fecha);
@@ -262,7 +311,10 @@ async function cerrarCliente(
         }
       } catch (e) {
         const error = (e as Error).message;
-        await db.update(movimientos).set({ facturacionError: error }).where(inArray(movimientos.id, grupo.map((m) => m.id)));
+        await db
+          .update(movimientos)
+          .set({ facturacionError: error })
+          .where(and(inArray(movimientos.id, grupo.map((m) => m.id)), isNull(movimientos.comprobanteId), isNull(movimientos.simuladaId)));
         for (const m of grupo) avisar(m, `${fechaLegible(dia)}, ${pesos(importeDe(m))}: no se pudo facturar (${error}).`);
         res.conProblemas += grupo.length;
       }
@@ -335,7 +387,28 @@ async function cerrarCliente(
  * Lo llama el cron. Una vez por día y por cliente, desde la hora configurada: factura lo confirmado y manda un solo mail
  * por contador con lo que hay que mirar. Si falta el envío de mails, lo avisado queda sin marcar y se vuelve a avisar.
  */
-export async function cierreDiario(db: Db, enviar: EnviarMail | null, ahora = new Date()): Promise<ResumenCierre> {
+export async function cierreDiario(
+  db: Db,
+  enviar: EnviarMail | null,
+  ahora = new Date(),
+  antesDeCerrar?: (cliente: Cliente) => Promise<void>,
+): Promise<ResumenCierre> {
+  // Dos cierres a la vez (cron solapado, o cron más una corrida manual) facturarían dos veces lo mismo.
+  const r = await conBloqueo(db, 'cierre-diario', DIEZ_MINUTOS, () => hacerElCierre(db, enviar, ahora, antesDeCerrar));
+  return r.ocupado ? { clientes: 0, facturas: 0, simuladas: 0, conProblemas: 0, avisos: 0, ocupado: true } : r.valor;
+}
+
+const DIEZ_MINUTOS = 10 * 60_000;
+
+/** Solo para las pruebas: el cierre sin el bloqueo, para comprobar que los controles de abajo también frenan una superposición. */
+export const cierreSinBloqueo = (db: Db, enviar: EnviarMail | null, ahora: Date) => hacerElCierre(db, enviar, ahora);
+
+async function hacerElCierre(
+  db: Db,
+  enviar: EnviarMail | null,
+  ahora: Date,
+  antesDeCerrar?: (cliente: Cliente) => Promise<void>,
+): Promise<ResumenCierre> {
   const resumen: ResumenCierre = { clientes: 0, facturas: 0, simuladas: 0, conProblemas: 0, avisos: 0 };
   const hoy = fechaArca(ahora);
   const hora = horaDeArgentina(ahora);
@@ -352,6 +425,8 @@ export async function cierreDiario(db: Db, enviar: EnviarMail | null, ahora = ne
     if (ajustes.ultimoCierre === hoy || hora < ajustes.horaCierre) continue;
     try {
       const real = ajustes.cierre === 'activo' && emiteDeVerdad;
+      // Con los cobros al día: una devolución de la última hora tiene que verse antes de facturar.
+      await antesDeCerrar?.(cliente);
       const nov = await cerrarCliente(db, cliente, ajustes, hoy, resumen, real);
       if (nov.lineas.length) novedades.push({ cliente, nov, real });
       await db.update(reglasCobros).set({ ultimoCierre: hoy }).where(eq(reglasCobros.clienteId, cliente.id));

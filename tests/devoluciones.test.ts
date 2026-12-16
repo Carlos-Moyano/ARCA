@@ -6,6 +6,7 @@ import { crearCliente } from '../lib/clientes';
 import { cierreDiario, guardarCierre } from '../lib/mercadopago/cierre';
 import { devolucionesPendientes, emitirNotaDeCredito } from '../lib/mercadopago/devoluciones';
 import { habilitarEmisionReal } from '../lib/mercadopago/seguro';
+import { crearComprobante } from '../lib/facturacion/nuevo-comprobante';
 import type { Mail } from '../lib/mail';
 
 const AHORA = new Date('2026-12-15T15:00:00Z'); // 12:00 en Argentina del 15/12
@@ -151,5 +152,59 @@ describe('aviso al contador por devoluciones', () => {
     expect(mails).toHaveLength(1);
     expect(mails[0]!.texto).toContain('simulación: no se emitió nada');
     expect(mails[0]!.texto).toContain('Con el cierre activo correspondería');
+  });
+});
+
+describe('nota de crédito: una sola vez', () => {
+  it('dos clics a la vez emiten una sola nota y acreditan una sola vez', async () => {
+    await habilitarEmisionReal(db, true, null);
+    const { m } = await cobroFacturado(400);
+    const r = await Promise.allSettled([emitirNotaDeCredito(db, clienteId, m.id, null, AHORA), emitirNotaDeCredito(db, clienteId, m.id, null, AHORA)]);
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(r.filter((x) => x.status === 'rejected')).toHaveLength(1);
+    expect(await db.select().from(comprobantes).where(eq(comprobantes.tipo, 13))).toHaveLength(1);
+    expect((await fila(m.id)).devolucionAcreditada).toBe('400.00');
+  });
+});
+
+describe('nota de crédito manual: la factura que anula', () => {
+  const nota = (asociadoId: number, importe: number, cliente = clienteId) => ({
+    clienteId: cliente, tipo: 13, fecha: '2026-12-15', concepto: 1, docTipo: 99, docNro: '0', condicionIvaReceptor: 5, importe, asociadoId,
+  });
+
+  it('no deja anular la factura de otro cliente', async () => {
+    const { factura } = await cobroFacturado(0);
+    const otro = (await crearCliente(db, { cuit: '20111111112', nombre: 'Otro cliente', puntoVenta: 3 }, null)).id;
+    await expect(crearComprobante(db, nota(factura.id, 100, otro), null)).rejects.toThrow('no existe');
+    await expect(crearComprobante(db, nota(99999, 100), null)).rejects.toThrow('no existe');
+  });
+
+  it('solo anula facturas C ya emitidas', async () => {
+    const { factura } = await cobroFacturado(0);
+    await db.update(comprobantes).set({ estado: 'pendiente', numero: null }).where(eq(comprobantes.id, factura.id));
+    await expect(crearComprobante(db, nota(factura.id, 100), null)).rejects.toThrow('ya emitida');
+
+    await db.update(comprobantes).set({ estado: 'emitido', numero: 1 }).where(eq(comprobantes.id, factura.id));
+    const n1 = await crearComprobante(db, nota(factura.id, 100), null);
+    await db.update(comprobantes).set({ estado: 'emitido', numero: 1 }).where(eq(comprobantes.id, n1.id));
+    await expect(crearComprobante(db, nota(n1.id, 50), null)).rejects.toThrow('solo puede anular una factura C');
+  });
+
+  it('entre todas las notas no superan el importe de la factura; las rechazadas no cuentan', async () => {
+    const { factura } = await cobroFacturado(0); // factura de $1.000
+    const primera = await crearComprobante(db, nota(factura.id, 600), null);
+    await expect(crearComprobante(db, nota(factura.id, 500), null)).rejects.toThrow('queda por anular');
+    await crearComprobante(db, nota(factura.id, 400), null);
+    await expect(crearComprobante(db, nota(factura.id, 1), null)).rejects.toThrow('anulada por completo');
+
+    await db.update(comprobantes).set({ estado: 'rechazado' }).where(eq(comprobantes.id, primera.id));
+    await crearComprobante(db, nota(factura.id, 600), null);
+  });
+
+  it('dos notas por el total a la vez: pasa una sola', async () => {
+    const { factura } = await cobroFacturado(0);
+    const r = await Promise.allSettled([crearComprobante(db, nota(factura.id, 1000), null), crearComprobante(db, nota(factura.id, 1000), null)]);
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(await db.select().from(comprobantes).where(eq(comprobantes.tipo, 13))).toHaveLength(1);
   });
 });

@@ -73,7 +73,7 @@ export async function guardarCierreAccion(clienteId: number, datos: FormData) {
   const modoElegido = String(datos.get("cierre"));
   const cierre = modoElegido === "activo" || modoElegido === "simulacion" ? modoElegido : "apagado";
   await intentar(
-    guardarCierre(db, clienteId, { cierre, horaCierre: Number(datos.get("hora")), facturaGlobal: datos.get("global") === "on", enviarFactura: datos.get("enviar") === "on" }, u.id),
+    guardarCierre(db, clienteId, { cierre, horaCierre: Number(datos.get("hora")), facturaGlobal: datos.get("global") === "on", enviarFactura: datos.get("enviar") === "on", simulados: datos.get("simulados") === "emitir" ? "emitir" : datos.get("simulados") === "descartar" ? "descartar" : undefined }, u.id),
     volver,
   );
   revalidatePath(`/clientes/${clienteId}/cobros`);

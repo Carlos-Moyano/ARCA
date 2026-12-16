@@ -8,7 +8,7 @@ import { sugerenciasDeReglas } from '../../../../../lib/mercadopago/bandeja';
 import { MOTIVOS_DE_REMITENTE, reglasDe, remitentesDe } from '../../../../../lib/mercadopago/reglas';
 import { fechaLegible } from '../../../../../lib/facturacion/pdf';
 import { Aviso } from '../../../../componentes';
-import { ajustesDeCierre, emisionRealHabilitada } from '../../../../../lib/mercadopago/cierre';
+import { ajustesDeCierre, emisionRealHabilitada, simuladosSinFacturar } from '../../../../../lib/mercadopago/cierre';
 import { agregarRemitenteAccion, guardarAjustesAccion, guardarCierreAccion, quitarRemitenteAccion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +40,7 @@ export default async function Reglas({
   const remitentes = await remitentesDe(db, id);
   const sugerencias = await sugerenciasDeReglas(db, id);
   const cierre = await ajustesDeCierre(db, id);
+  const simulados = cierre.cierre === 'activo' ? { cobros: 0, importe: 0 } : await simuladosSinFacturar(db, id);
   const emisionReal = await emisionRealHabilitada(db);
   const diasEnModo = cierre.modoDesde ? Math.floor((Date.now() - cierre.modoDesde.getTime()) / 86_400_000) : 0;
 
@@ -124,6 +125,17 @@ export default async function Reglas({
           Hora de Argentina (0 a 23)
           <input name="hora" type="number" min={0} max={23} defaultValue={cierre.horaCierre} />
         </label>
+        {simulados.cobros > 0 && (
+          <label>
+            Si lo pasás a &ldquo;Activo&rdquo;: hay {simulados.cobros} cobro(s) simulados por{' '}
+            {simulados.importe.toLocaleString('es-AR', { minimumFractionDigits: 2 })} que nunca se facturaron de verdad
+            <select name="simulados" defaultValue="">
+              <option value="">Elegí qué hacer con ellos…</option>
+              <option value="descartar">Dejarlos sin facturar: el cliente ya los facturó por fuera</option>
+              <option value="emitir">Emitirlos con la fecha de su cobro (si el plazo de ARCA lo permite)</option>
+            </select>
+          </label>
+        )}
         <label style={{ display: "block" }}>
           <input type="checkbox" name="global" defaultChecked={cierre.facturaGlobal} /> Una sola factura por día con el total, en vez de una por cobro
         </label>

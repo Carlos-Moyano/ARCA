@@ -4,6 +4,7 @@ import { clientes, comprobantes, type Comprobante } from '../db/schema';
 import type { Wsfe } from '../arca/wsfe';
 import { ErrorArca } from '../arca/xml';
 import { registrar } from '../auditoria';
+import { conBloqueo } from '../bloqueo';
 
 /** Lo que la cola necesita del web service (permite usar uno simulado en los tests). */
 export type ServicioFacturacion = Pick<Wsfe, 'ultimoAutorizado' | 'solicitarCAE' | 'consultar'>;
@@ -17,6 +18,8 @@ export interface ResumenProceso {
   rechazados: number;
   conError: number;
   recuperados: number;
+  /** Había otra pasada de la cola en marcha: esta no hizo nada y los comprobantes siguen pendientes. */
+  ocupada?: boolean;
 }
 
 /**
@@ -30,6 +33,14 @@ export interface ResumenProceso {
  * - Así nunca se pide CAE dos veces para la misma venta ni se duplican números.
  */
 export async function procesarCola(db: Db, wsfe: ServicioFacturacion, limite = 50): Promise<ResumenProceso> {
+  // Una sola pasada a la vez: dos pedidos simultáneos a ARCA sobre el mismo punto de venta repiten números o CAE.
+  const r = await conBloqueo(db, 'cola-de-emision', DIEZ_MINUTOS, () => pasadaDeLaCola(db, wsfe, limite));
+  return r.ocupado ? { emitidos: 0, rechazados: 0, conError: 0, recuperados: 0, ocupada: true } : r.valor;
+}
+
+const DIEZ_MINUTOS = 10 * 60_000;
+
+async function pasadaDeLaCola(db: Db, wsfe: ServicioFacturacion, limite: number): Promise<ResumenProceso> {
   const resumen: ResumenProceso = { emitidos: 0, rechazados: 0, conError: 0, recuperados: 0 };
   const vencido = new Date(Date.now() - EMITIENDO_VENCIDO_MS);
 
@@ -47,15 +58,25 @@ export async function procesarCola(db: Db, wsfe: ServicioFacturacion, limite = 5
     .orderBy(asc(comprobantes.id))
     .limit(limite);
 
+  // ARCA no deja emitir con una fecha anterior a la del último comprobante del mismo tipo y punto de venta (error 10016).
+  // Si uno falla por un problema pasajero, los que le siguen en esa serie esperan a la próxima pasada: emitirlos ahora
+  // le cerraría el paso al que quedó atrás.
+  const frenadas = new Set<string>();
   for (const { comprobante, cuit } of candidatos) {
+    const serie = `${comprobante.clienteId}-${comprobante.puntoVenta}-${comprobante.tipo}`;
+    if (frenadas.has(serie)) continue;
     if (comprobante.estado === 'emitiendo') {
       const r = await recuperar(db, wsfe, comprobante, cuit);
       if (r === 'recuperado') resumen.recuperados++;
-      if (r === 'sin_respuesta') resumen.conError++;
+      if (r === 'sin_respuesta') {
+        resumen.conError++;
+        frenadas.add(serie);
+      }
       if (r !== 'liberado') continue;
     }
     const r = await emitirUno(db, wsfe, comprobante.id, cuit);
     resumen[r]++;
+    if (r === 'conError') frenadas.add(serie);
   }
   return resumen;
 }
@@ -73,21 +94,21 @@ async function recuperar(
   cuit: string,
 ): Promise<'recuperado' | 'liberado' | 'sin_respuesta'> {
   if (c.numero === null) {
-    await db.update(comprobantes).set({ estado: 'pendiente' }).where(eq(comprobantes.id, c.id));
+    await db.update(comprobantes).set({ estado: 'pendiente' }).where(sigueEmitiendo(c.id));
     return 'liberado';
   }
   let enArca;
   try {
     enArca = await wsfe.consultar(cuit, c.puntoVenta, c.tipo, c.numero);
   } catch {
-    await db.update(comprobantes).set({ ultimoIntento: new Date() }).where(eq(comprobantes.id, c.id));
+    await db.update(comprobantes).set({ ultimoIntento: new Date() }).where(sigueEmitiendo(c.id));
     return 'sin_respuesta';
   }
   if (enArca && enArca.resultado === 'A' && coincide(c, enArca)) {
     await db
       .update(comprobantes)
       .set({ estado: 'emitido', cae: enArca.cae, caeVencimiento: enArca.vencimientoCae, errores: null, emitido: new Date() })
-      .where(eq(comprobantes.id, c.id));
+      .where(sigueEmitiendo(c.id));
     await registrar(db, { accion: 'comprobante.recuperado', entidad: 'comprobante', entidadId: c.id, detalle: { numero: c.numero } });
     return 'recuperado';
   }
@@ -100,9 +121,12 @@ async function recuperar(
       detalle: { numero: c.numero, enArca },
     });
   }
-  await db.update(comprobantes).set({ estado: 'pendiente', numero: null }).where(eq(comprobantes.id, c.id));
+  await db.update(comprobantes).set({ estado: 'pendiente', numero: null }).where(sigueEmitiendo(c.id));
   return 'liberado';
 }
+
+/** Solo se toca un comprobante que todavía esté "emitiendo": si otro proceso ya lo resolvió, no se lo pisa. */
+const sigueEmitiendo = (id: number) => and(eq(comprobantes.id, id), eq(comprobantes.estado, 'emitiendo'));
 
 function coincide(c: Comprobante, enArca: { importeTotal: number; docTipo: number; docNro: string; fecha: string }) {
   return (
@@ -134,7 +158,13 @@ async function emitirUno(
     await marcarError(db, c.id, e, { liberarNumero: true });
     return 'conError';
   }
-  await db.update(comprobantes).set({ numero }).where(eq(comprobantes.id, c.id));
+  try {
+    await db.update(comprobantes).set({ numero }).where(eq(comprobantes.id, c.id));
+  } catch (e) {
+    // El número ya lo tiene otro comprobante nuestro: se reintenta en la próxima pasada, sin pedir nada a ARCA.
+    await marcarError(db, c.id, e, { liberarNumero: false });
+    return 'conError';
+  }
 
   const asociado = c.asociadoId
     ? (await db.select().from(comprobantes).where(eq(comprobantes.id, c.asociadoId)))[0]

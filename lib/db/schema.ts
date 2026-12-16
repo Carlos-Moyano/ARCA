@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   index,
   integer,
@@ -101,7 +102,7 @@ export const comprobantes = pgTable(
     servicioDesde: text('servicio_desde'),
     servicioHasta: text('servicio_hasta'),
     vencimientoPago: text('vencimiento_pago'),
-    asociadoId: integer('asociado_id'),
+    asociadoId: integer('asociado_id').references((): AnyPgColumn => comprobantes.id),
     origen: text('origen').$type<OrigenComprobante>().notNull().default('manual'),
     estado: text('estado').$type<EstadoComprobante>().notNull().default('pendiente'),
     cae: text('cae'),
@@ -119,6 +120,7 @@ export const comprobantes = pgTable(
       .where(sql`${t.numero} is not null`),
     index('comprobantes_cliente_fecha').on(t.clienteId, t.fecha),
     index('comprobantes_estado').on(t.estado),
+    index('comprobantes_asociado').on(t.asociadoId),
   ],
 );
 
@@ -140,6 +142,16 @@ export const configuracion = pgTable('configuracion', {
   clave: text('clave').primaryKey(),
   valor: jsonb('valor').notNull(),
   actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Bloqueos con vencimiento, para que dos procesos no hagan a la vez lo mismo (el cierre diario, la cola de emisión).
+ * Quien lo toma lo suelta al terminar; si el proceso se cae, vence solo.
+ */
+export const bloqueos = pgTable('bloqueos', {
+  clave: text('clave').primaryKey(),
+  dueno: text('dueno').notNull(),
+  hasta: timestamp('hasta', { withTimezone: true }).notNull(),
 });
 
 export const auditoria = pgTable(
@@ -260,7 +272,12 @@ export const movimientos = pgTable(
     creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
     actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('movimientos_unico').on(t.clienteId, t.mpId), index('movimientos_cliente_fecha').on(t.clienteId, t.fecha)],
+  (t) => [
+    uniqueIndex('movimientos_unico').on(t.clienteId, t.mpId),
+    index('movimientos_cliente_fecha').on(t.clienteId, t.fecha),
+    index('movimientos_comprobante').on(t.comprobanteId),
+    index('movimientos_simulada').on(t.simuladaId),
+  ],
 );
 
 /** Ajustes de clasificación de cada cliente. Sin fila rigen los iniciales (lib/mercadopago/reglas.ts). */

@@ -87,6 +87,26 @@ export async function importarMovimientos(db: Db, clienteId: number, mp: Buscado
   return { nuevos };
 }
 
+/**
+ * Trae ahora los movimientos de un cliente, sin esperar a que pase la hora. Lo usa el cierre diario justo antes de facturar:
+ * una devolución de hace minutos tiene que verse antes de emitir. Si el cliente no tiene la cuenta conectada no hace nada;
+ * si falla la importación, lanza el error (y el cierre de ese cliente espera a la próxima pasada).
+ */
+export async function importarClienteAhora(
+  db: Db,
+  config: ConfigMp,
+  clienteId: number,
+  ahora = new Date(),
+  crearMp: (token: string) => BuscadorDePagos = (token) => new MercadoPago(token),
+) {
+  const [fila] = await db
+    .select({ conexion: conexionesMp })
+    .from(conexionesMp)
+    .where(and(eq(conexionesMp.clienteId, clienteId), eq(conexionesMp.estado, 'ok')));
+  if (!fila) return null;
+  return importarMovimientos(db, clienteId, crearMp(tokenDe(fila.conexion, config)), ahora);
+}
+
 /** Lo llama el cron: cada cuenta conectada se barre como mucho una vez por hora. */
 export async function importarPendientes(
   db: Db,
