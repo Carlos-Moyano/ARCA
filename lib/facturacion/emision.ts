@@ -5,6 +5,7 @@ import type { Wsfe } from '../arca/wsfe';
 import { ErrorArca } from '../arca/xml';
 import { registrar } from '../auditoria';
 import { conBloqueo } from '../bloqueo';
+import { reabrirDevolucion } from '../mercadopago/devoluciones';
 
 /** Lo que la cola necesita del web service (permite usar uno simulado en los tests). */
 export type ServicioFacturacion = Pick<Wsfe, 'ultimoAutorizado' | 'solicitarCAE' | 'consultar'>;
@@ -207,6 +208,10 @@ async function emitirUno(
       .set({ estado: 'rechazado', numero: null, errores: [...res.errores, ...(det?.observaciones ?? [])] })
       .where(eq(comprobantes.id, c.id));
     await registrar(db, { accion: 'comprobante.rechazado', entidad: 'comprobante', entidadId: c.id, detalle: res });
+    // Si era la nota de crédito de una devolución, esa devolución vuelve a quedar pendiente.
+    if (c.movimientoId !== null && (await reabrirDevolucion(db, c.id))) {
+      await registrar(db, { accion: 'devolucion.reabierta', entidad: 'comprobante', entidadId: c.id, detalle: { movimientoId: c.movimientoId } });
+    }
     return 'rechazados';
   } catch (e) {
     if (e instanceof ErrorArca) {

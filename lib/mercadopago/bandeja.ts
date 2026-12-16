@@ -2,7 +2,7 @@
  * Bandeja del cliente: los cobros que entraron y todavía no confirmó nadie. Confirmar o corregir fija la
  * clasificación (origen = manual) y las reglas dejan de tocarla. Ver docs/mercadopago.md.
  */
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/index';
 import { movimientos, type Movimiento } from '../db/schema';
 import { registrar } from '../auditoria';
@@ -22,7 +22,8 @@ export function bandejaDe(db: Db, clienteId: number) {
 }
 
 export async function contarSinConfirmar(db: Db, clienteId: number): Promise<number> {
-  return (await db.select({ id: movimientos.id }).from(movimientos).where(sinConfirmar(clienteId))).length;
+  const [r] = await db.select({ n: sql<number>`count(*)` }).from(movimientos).where(sinConfirmar(clienteId));
+  return Number(r?.n ?? 0);
 }
 
 export async function confirmar(db: Db, clienteId: number, movimientoId: number, decision: Decision, usuarioId: number | null) {

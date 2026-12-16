@@ -24,6 +24,15 @@ export async function POST(req: Request) {
   if (!secreto || recibido.length !== secreto.length || !timingSafeEqual(Buffer.from(recibido), Buffer.from(secreto))) {
     return Response.json({ error: 'No autorizado' }, { status: 401 });
   }
+  const inicio = Date.now();
+  // El cron corta a los 120 s. Cada paso empieza solo si queda tiempo para él; lo que se saltea corre en la próxima vuelta
+  // (cada 10 minutos), así que lo importante (cierre y cola) no queda detrás de lo que puede esperar.
+  const omitidos: string[] = [];
+  const conTiempo = (paso: string, hastaSegundo: number) => {
+    if (Date.now() - inicio < hastaSegundo * 1000) return true;
+    omitidos.push(paso);
+    return false;
+  };
   const db = await obtenerDb();
   // Lo que ya no sirve de los accesos: sesiones vencidas e intentos fallidos viejos.
   await limpiarSesionesVencidas(db);
@@ -33,16 +42,16 @@ export async function POST(req: Request) {
   // Primero lo que viene de afuera, para que el cierre decida con datos frescos: las devoluciones y los permisos de Mercado
   // Pago, y lo que el cliente facturó por otro lado (si no, el cierre no vería esas facturas y fecharía hacia atrás).
   const mp = configMp();
-  const mercadoPago = mp ? await mantenimientoMp(db, mp, enviar) : null;
-  const movimientos = mp ? await importarPendientes(db, mp) : null;
-  const historial = wsfe ? await sincronizarPendientes(db, wsfe) : null;
+  const mercadoPago = mp && conTiempo('mantenimientoMp', 40) ? await mantenimientoMp(db, mp, enviar) : null;
+  const movimientos = mp && conTiempo('movimientos', 50) ? await importarPendientes(db, mp) : null;
+  const historial = wsfe && conTiempo('historial', 60) ? await sincronizarPendientes(db, wsfe) : null;
   // Después el cierre, que antes de cerrar a cada cliente vuelve a traer sus cobros: una devolución de hace minutos se ve.
-  const cierre = wsfe ? await cierreDiario(db, enviar, new Date(), mp ? async (c) => void (await importarClienteAhora(db, mp, c.id)) : undefined) : null;
+  const cierre = wsfe && conTiempo('cierre', 80) ? await cierreDiario(db, enviar, new Date(), mp ? async (c) => void (await importarClienteAhora(db, mp, c.id)) : undefined) : null;
   // La cola después del cierre: lo que crea se emite en esta misma pasada.
-  const cola = wsfe ? await procesarCola(db, wsfe) : null;
-  const facturas = enviar ? await enviarFacturasPendientes(db, enviar) : null;
-  const avisos = enviar ? await avisosDelDia(db, enviar) : null;
-  const resumen = enviar ? await resumenDeLaSemana(db, enviar) : null;
-  if (!wsfe) return Response.json({ error: 'ARCA sin configurar', cierre, facturas, avisos, resumen, mercadoPago, movimientos }, { status: 503 });
-  return Response.json({ cierre, cola, historial, facturas, avisos, resumen, mercadoPago, movimientos });
+  const cola = wsfe && conTiempo('cola', 95) ? await procesarCola(db, wsfe) : null;
+  const facturas = enviar && conTiempo('facturas', 100) ? await enviarFacturasPendientes(db, enviar) : null;
+  const avisos = enviar && conTiempo('avisos', 105) ? await avisosDelDia(db, enviar) : null;
+  const resumen = enviar && conTiempo('resumen', 108) ? await resumenDeLaSemana(db, enviar) : null;
+  if (!wsfe) return Response.json({ error: 'ARCA sin configurar', cierre, facturas, avisos, resumen, mercadoPago, movimientos, omitidos }, { status: 503 });
+  return Response.json({ cierre, cola, historial, facturas, avisos, resumen, mercadoPago, movimientos, omitidos });
 }

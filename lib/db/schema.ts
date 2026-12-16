@@ -114,6 +114,10 @@ export const comprobantes = pgTable(
     servicioHasta: text('servicio_hasta'),
     vencimientoPago: text('vencimiento_pago'),
     asociadoId: integer('asociado_id').references((): AnyPgColumn => comprobantes.id),
+    /** Si es una nota de crédito por una devolución de Mercado Pago: el cobro devuelto que acredita. */
+    movimientoId: integer('movimiento_id').references((): AnyPgColumn => movimientos.id),
+    /** La devolución que esta nota (caída) acreditaba ya se volvió a poner entre las pendientes. */
+    reabierta: boolean('reabierta').notNull().default(false),
     origen: text('origen').$type<OrigenComprobante>().notNull().default('manual'),
     estado: text('estado').$type<EstadoComprobante>().notNull().default('pendiente'),
     cae: text('cae'),

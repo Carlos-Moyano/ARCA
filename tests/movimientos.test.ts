@@ -113,6 +113,12 @@ describe('importar movimientos', () => {
     expect(lista.find((m) => m.mpId === '4')).toMatchObject({ estadoMp: 'refunded', devuelto: '100.00' });
   });
 
+  it('un contracargo cuenta como devuelto por todo el cobro, aunque Mercado Pago no informe reintegro', async () => {
+    await importarMovimientos(db, clienteId, buscador([pago(7, { transaction_amount: 250 })]), AHORA);
+    await importarMovimientos(db, clienteId, buscador([pago(7, { transaction_amount: 250, status: 'charged_back', transaction_amount_refunded: 0 })]), AHORA);
+    expect((await movimientosDe(db, clienteId)).find((m) => m.mpId === '7')).toMatchObject({ estadoMp: 'charged_back', devuelto: '250.00' });
+  });
+
   it('el cron barre cada cuenta como mucho una vez por hora', async () => {
     const crearMp = () => buscador(PAGOS);
     expect(await importarPendientes(db, config, AHORA, crearMp)).toMatchObject({ cuentas: 1, nuevos: 5 });

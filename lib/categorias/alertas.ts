@@ -97,7 +97,7 @@ export async function revisarTopes(
   ).map((u) => u.email);
   const resultado = { enviados: 0, fallidos: 0 };
 
-  for (const { cliente, facturado12m } of await tableroClientes(db)) {
+  for (const { cliente, facturado12m } of await tableroClientes(db, ahora)) {
     const parametros = parametrosDe(cliente.categoria, ahora);
     if (!parametros) continue;
     const porcentaje = (facturado12m / parametros.ingresosBrutos) * 100;

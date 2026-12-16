@@ -3,20 +3,22 @@ import { Agent, ProxyAgent, fetch, type Dispatcher } from 'undici';
 /**
  * Los servidores de ARCA usan parámetros TLS viejos (claves DH chicas) que
  * OpenSSL 3 rechaza por defecto. Bajamos el nivel de seguridad solo para
- * estas conexiones. Si hay proxy HTTPS (HTTPS_PROXY), se usa.
+ * las conexiones a ARCA: Mercado Pago y el resto van con la configuración normal.
+ * Si hay proxy HTTPS (HTTPS_PROXY), se usa en ambos casos.
  */
 const tlsArca = { ciphers: 'DEFAULT@SECLEVEL=1' };
 
-let dispatcher: Dispatcher | undefined;
+const dispatchers: Partial<Record<'arca' | 'general', Dispatcher>> = {};
 
-function obtenerDispatcher(): Dispatcher {
-  if (!dispatcher) {
+export function obtenerDispatcher(destino: 'arca' | 'general'): Dispatcher {
+  if (!dispatchers[destino]) {
     const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy;
-    dispatcher = proxy
-      ? new ProxyAgent({ uri: proxy, requestTls: tlsArca })
-      : new Agent({ connect: tlsArca });
+    const tls = destino === 'arca' ? tlsArca : undefined;
+    dispatchers[destino] = proxy
+      ? new ProxyAgent({ uri: proxy, ...(tls ? { requestTls: tls } : {}) })
+      : new Agent(tls ? { connect: tls } : {});
   }
-  return dispatcher;
+  return dispatchers[destino]!;
 }
 
 export class ErrorHttp extends Error {
@@ -38,7 +40,7 @@ export async function postSoap(url: string, sobre: string, soapAction = ''): Pro
       SOAPAction: `"${soapAction}"`,
     },
     body: sobre,
-    dispatcher: obtenerDispatcher(),
+    dispatcher: obtenerDispatcher('arca'),
     signal: AbortSignal.timeout(60_000),
   });
   const texto = await res.text();
@@ -62,7 +64,7 @@ export async function pedirJson<T>(
       ...init.headers,
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    dispatcher: obtenerDispatcher(),
+    dispatcher: obtenerDispatcher('general'),
     signal: AbortSignal.timeout(60_000),
   });
   const texto = await res.text();
@@ -74,7 +76,7 @@ export async function pedirJson<T>(
 
 /** Descarga un archivo como texto (reportes CSV de Mercado Pago). */
 export async function descargarTexto(url: string, headers: Record<string, string> = {}): Promise<string> {
-  const res = await fetch(url, { headers, dispatcher: obtenerDispatcher(), signal: AbortSignal.timeout(120_000) });
+  const res = await fetch(url, { headers, dispatcher: obtenerDispatcher('general'), signal: AbortSignal.timeout(120_000) });
   const texto = await res.text();
   if (!res.ok) throw new ErrorHttp(`HTTP ${res.status} en ${url}`, res.status, texto.slice(0, 2000));
   return texto;

@@ -5,17 +5,21 @@ import { fechaArca } from './arca/wsfe';
 
 const TIPOS_RESTAN = [3, 8, 13, 53]; // notas de crédito
 
-/** Fecha AAAAMMDD de hace 12 meses (inclusive). */
-export function inicioDoceMeses(hoy = new Date()): string {
-  const d = new Date(hoy);
-  d.setFullYear(d.getFullYear() - 1);
-  d.setDate(d.getDate() + 1);
-  return fechaArca(d);
+/**
+ * Fecha AAAAMMDD de hace 12 meses (inclusive), contando desde `hoy` (una fecha o su AAAAMMDD) en hora de Argentina. Se
+ * calcula sobre el calendario y no sobre el reloj ni el huso del servidor. Un 29 de febrero cuenta desde el 1 de marzo.
+ */
+export function inicioDoceMeses(hoy: Date | string = new Date()): string {
+  const f = fechaArca(hoy);
+  const año = Number(f.slice(0, 4)) - 1;
+  const mes = Number(f.slice(4, 6));
+  const dia = Math.min(Number(f.slice(6, 8)), new Date(Date.UTC(año, mes, 0)).getUTCDate());
+  return new Date(Date.UTC(año, mes - 1, dia + 1)).toISOString().slice(0, 10).replace(/-/g, '');
 }
 
 /** Clientes con su facturación de los últimos 12 meses y comprobantes con problemas. */
-export async function tableroClientes(db: Db) {
-  const desde = inicioDoceMeses();
+export async function tableroClientes(db: Db, hoy: Date | string = new Date()) {
+  const desde = inicioDoceMeses(hoy);
   const neto = sql<string>`coalesce(sum(case when ${inArray(comprobantes.tipo, TIPOS_RESTAN)} then -${comprobantes.importe} else ${comprobantes.importe} end) filter (where ${comprobantes.estado} = 'emitido' and ${comprobantes.fecha} >= ${desde}), 0)`;
   const problemas = sql<number>`count(*) filter (where ${comprobantes.estado} in ('error', 'rechazado', 'emitiendo'))`;
   const pendientes = sql<number>`count(*) filter (where ${comprobantes.estado} = 'pendiente')`;
@@ -70,8 +74,8 @@ export async function facturadoPorMes(db: Db, clienteId: number, desde: string) 
   return (await facturadoPorClienteYMes(db, desde, clienteId)).get(clienteId) ?? new Map<string, number>();
 }
 
-export async function facturadoDoceMeses(db: Db, clienteId: number) {
-  const desde = inicioDoceMeses();
+export async function facturadoDoceMeses(db: Db, clienteId: number, hoy: Date | string = new Date()) {
+  const desde = inicioDoceMeses(hoy);
   const [r] = await db
     .select({
       total: sql<string>`coalesce(sum(case when ${inArray(comprobantes.tipo, TIPOS_RESTAN)} then -${comprobantes.importe} else ${comprobantes.importe} end), 0)`,

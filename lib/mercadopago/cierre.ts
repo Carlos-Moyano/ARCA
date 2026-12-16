@@ -16,7 +16,7 @@ import { crearComprobante, validarComprobante } from '../facturacion/nuevo-compr
 import { fechaLegible } from '../facturacion/pdf';
 import type { EnviarMail } from '../mail';
 import { conexionDe, cuentaVerificada } from './conexion';
-import { devolucionesPendientes } from './devoluciones';
+import { devolucionesPendientes, reabrirDevolucion } from './devoluciones';
 import { TIPOS_DE_VENTA_INICIALES } from './reglas';
 import { CLAVE_EMISION_REAL, emisionRealHabilitada, habilitarEmisionReal } from './seguro';
 
@@ -351,6 +351,35 @@ async function cerrarCliente(
     );
   for (const { m } of caidos) {
     avisar(m, `${fechaLegible(fechaArca(m.fecha))}, ${pesos(importeDe(m))}: ARCA no emitió la factura. Revisá el comprobante.`);
+    res.conProblemas++;
+  }
+
+  // 3b. Notas de crédito por devoluciones que ARCA rechazó o que no se pudieron emitir.
+  const notasCaidas = await db
+    .select({ m: movimientos, nota: comprobantes })
+    .from(comprobantes)
+    .innerJoin(movimientos, eq(movimientos.id, comprobantes.movimientoId))
+    .where(
+      and(
+        eq(comprobantes.clienteId, cliente.id),
+        eq(comprobantes.tipo, TIPO_CBTE.notaCreditoC),
+        or(eq(comprobantes.estado, 'rechazado'), and(eq(comprobantes.estado, 'error'), gte(comprobantes.intentos, MAX_INTENTOS))),
+      ),
+    );
+  for (const { m, nota } of notasCaidas) {
+    if (nota.estado === 'rechazado') {
+      await reabrirDevolucion(db, nota.id);
+      // Mientras la devolución siga sin acreditar, se avisa; una vez rehecha la nota, ya no.
+      const [vigente] = await db.select().from(movimientos).where(eq(movimientos.id, m.id));
+      if (!vigente || Number(vigente.devuelto) <= Number(vigente.devolucionAcreditada)) continue;
+    }
+    const cobro = `${fechaLegible(fechaArca(m.fecha))}, ${pesos(Number(nota.importe))}`;
+    avisar(
+      m,
+      nota.estado === 'rechazado'
+        ? `${cobro}: ARCA rechazó la nota de crédito por esa devolución. Volvió a Devoluciones para revisar: revisá el motivo y emitila de nuevo.`
+        : `${cobro}: no se pudo emitir la nota de crédito por esa devolución. Revisá el comprobante.`,
+    );
     res.conProblemas++;
   }
 

@@ -5,6 +5,7 @@ import { clientes, comprobantes, facturasSimuladas, movimientos, usuarios } from
 import { crearCliente } from '../lib/clientes';
 import { cierreDiario, guardarCierre } from '../lib/mercadopago/cierre';
 import { devolucionesPendientes, emitirNotaDeCredito } from '../lib/mercadopago/devoluciones';
+import { MAX_INTENTOS, procesarCola, type ServicioFacturacion } from '../lib/facturacion/emision';
 import { habilitarEmisionReal } from '../lib/mercadopago/seguro';
 import { crearComprobante } from '../lib/facturacion/nuevo-comprobante';
 import type { Mail } from '../lib/mail';
@@ -206,5 +207,100 @@ describe('nota de crédito manual: la factura que anula', () => {
     const r = await Promise.allSettled([crearComprobante(db, nota(factura.id, 1000), null), crearComprobante(db, nota(factura.id, 1000), null)]);
     expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
     expect(await db.select().from(comprobantes).where(eq(comprobantes.tipo, 13))).toHaveLength(1);
+  });
+});
+
+/** ARCA que rechaza todo lo que se le pide. */
+const arcaQueRechaza: ServicioFacturacion = {
+  ultimoAutorizado: async () => 0,
+  consultar: async () => null,
+  solicitarCAE: async (_c, _p, _t, dets) => ({
+    resultado: 'R', errores: [], eventos: [],
+    detalles: [{ numero: dets[0]!.numero, resultado: 'R', observaciones: [{ codigo: '10015', mensaje: 'Documento inválido' }] }],
+  }),
+};
+
+describe('nota de crédito rechazada por ARCA', () => {
+  it('la devolución vuelve a quedar pendiente, se avisa y se puede emitir de nuevo', async () => {
+    await habilitarEmisionReal(db, true, null);
+    await guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false }, null);
+    const { m } = await cobroFacturado(400);
+    await emitirNotaDeCredito(db, clienteId, m.id, null, AHORA);
+    const [nota] = await db.select().from(comprobantes).where(eq(comprobantes.tipo, 13));
+    expect(nota!.movimientoId).toBe(m.id);
+    expect(await devolucionesPendientes(db, clienteId)).toEqual([]);
+
+    expect(await procesarCola(db, arcaQueRechaza)).toMatchObject({ rechazados: 1 });
+    expect((await db.select().from(comprobantes).where(eq(comprobantes.id, nota!.id)))[0]).toMatchObject({ estado: 'rechazado', reabierta: true });
+    expect((await fila(m.id)).devolucionAcreditada).toBe('0.00');
+    expect((await devolucionesPendientes(db, clienteId)).map((d) => [d.movimiento.id, d.importe])).toEqual([[m.id, 400]]);
+
+    // El cierre lo cuenta como problema, y no vuelve a descontar nada.
+    const r = await cierreDiario(db, enviar, NOCHE);
+    expect(r.conProblemas).toBeGreaterThan(0);
+    expect(mails.at(-1)!.texto).toContain('ARCA rechazó la nota de crédito');
+    expect((await fila(m.id)).devolucionAcreditada).toBe('0.00');
+
+    // Se vuelve a emitir (la rechazada no cuenta contra el tope de la factura) y entonces ya no hay aviso.
+    await emitirNotaDeCredito(db, clienteId, m.id, null, AHORA);
+    expect(await devolucionesPendientes(db, clienteId)).toEqual([]);
+    mails.length = 0;
+    await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000));
+    expect(mails.every((x) => !x.texto.includes('ARCA rechazó la nota'))).toBe(true);
+  });
+
+  it('reabrir es una sola vez por nota: no devuelve a pendiente lo que otra nota ya acreditó', async () => {
+    await habilitarEmisionReal(db, true, null);
+    const { m } = await cobroFacturado(400);
+    await emitirNotaDeCredito(db, clienteId, m.id, null, AHORA);
+    await procesarCola(db, arcaQueRechaza);
+    await emitirNotaDeCredito(db, clienteId, m.id, null, AHORA); // segunda nota, esta queda pendiente
+    const { reabrirDevolucion } = await import('../lib/mercadopago/devoluciones');
+    const [primera] = await db.select().from(comprobantes).where(eq(comprobantes.tipo, 13)).orderBy(comprobantes.id);
+    expect(await reabrirDevolucion(db, primera!.id)).toBe(false);
+    expect((await fila(m.id)).devolucionAcreditada).toBe('400.00');
+  });
+
+  it('una nota que se quedó sin poder emitirse también se avisa, sin tocar lo acreditado', async () => {
+    await habilitarEmisionReal(db, true, null);
+    await guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false }, null);
+    const { m } = await cobroFacturado(400);
+    await emitirNotaDeCredito(db, clienteId, m.id, null, AHORA);
+    await db.update(comprobantes).set({ estado: 'error', intentos: MAX_INTENTOS }).where(eq(comprobantes.tipo, 13));
+    await cierreDiario(db, enviar, NOCHE);
+    expect(mails.at(-1)!.texto).toContain('no se pudo emitir la nota de crédito');
+    expect((await fila(m.id)).devolucionAcreditada).toBe('400.00');
+  });
+});
+
+describe('devoluciones y notas de crédito hechas a mano', () => {
+  const notaManual = (facturaId: number, importe: number) =>
+    crearComprobante(db, { clienteId, tipo: 13, fecha: '2026-12-15', concepto: 2, docTipo: 99, docNro: '0', condicionIvaReceptor: 5, importe, asociadoId: facturaId, servicioDesde: '2026-12-15', servicioHasta: '2026-12-15', vencimientoPago: '2026-12-15' }, null);
+
+  it('lo que ya anuló una nota manual no se propone otra vez', async () => {
+    const { factura, m } = await cobroFacturado(400);
+    await notaManual(factura.id, 400);
+    expect(await devolucionesPendientes(db, clienteId)).toEqual([]);
+    await db.update(movimientos).set({ devuelto: '600.00' }).where(eq(movimientos.id, m.id));
+    expect((await devolucionesPendientes(db, clienteId)).map((d) => d.importe)).toEqual([200]);
+  });
+
+  it('con una nota manual rechazada, la devolución sigue pendiente', async () => {
+    const { factura } = await cobroFacturado(400);
+    await notaManual(factura.id, 400);
+    await db.update(comprobantes).set({ estado: 'rechazado' }).where(eq(comprobantes.tipo, 13));
+    expect((await devolucionesPendientes(db, clienteId)).map((d) => d.importe)).toEqual([400]);
+  });
+
+  it('con una factura global y varios cobros devueltos, la nota manual se reparte sin pasarse', async () => {
+    const { factura, m } = await cobroFacturado(300);
+    const [otro] = await db
+      .insert(movimientos)
+      .values({ clienteId, mpId: 'mp-b', fecha: new Date('2026-12-13T16:00:00Z'), tipo: 'qr', bruto: '500.00', comisiones: '0', neto: '500.00', devuelto: '500.00', estadoMp: 'refunded', estado: 'venta', origen: 'manual', comprobanteId: factura.id })
+      .returning();
+    await notaManual(factura.id, 400);
+    const lista = await devolucionesPendientes(db, clienteId);
+    expect(lista.map((d) => [d.movimiento.id, d.importe])).toEqual([[otro!.id, 400]]);
+    expect(lista.some((d) => d.movimiento.id === m.id)).toBe(false);
   });
 });

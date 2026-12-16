@@ -148,8 +148,14 @@ Antes de encender la emisión real se corrigió lo que dejó la auditoría de c�
     normal. `movimientos.devolucion_acreditada` registra lo ya cubierto.
   - El botón respeta el **seguro general** de emisión real: apagado, no se puede emitir.
   - Si la factura del cobro era solo una simulación, solo se avisa ("con el cierre activo correspondería una nota de crédito").
-- No se hace nada con los contracargos (`charged_back`) más allá de tratarlos como devueltos: falta ver uno real.
-- Una nota de crédito rechazada por ARCA no se rehace sola.
+- Un **contracargo** (`charged_back`) cuenta como devuelto por todo el cobro, aunque Mercado Pago no informe reintegro
+  (`transaction_amount_refunded` en cero): se propone la nota igual, para que la decida el contador. Falta ver uno real.
+- Las **notas de crédito hechas a mano** sobre esa factura (desde la ficha del cliente) se descuentan de lo que se propone:
+  no se propone anular dos veces lo mismo. Si tiene varios cobros devueltos, se aplican del más viejo al más nuevo.
+- Una nota de crédito de una devolución que **ARCA rechaza** no acredita nada: la devolución vuelve a *Devoluciones para
+  revisar* (la nota guarda el cobro que acreditaba, `comprobantes.movimiento_id`) y el cierre diario avisa todos los días
+  hasta que se rehaga. Si se quedó sin poder emitirse tras los reintentos, también avisa, pero no la reabre (todavía podría salir).
+  No se rehace sola: la emite el contador.
 
 ## Factura por mail al comprador
 

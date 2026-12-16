@@ -2,7 +2,7 @@
  * Devoluciones: cuando un cobro ya facturado se devuelve en Mercado Pago, la app propone la nota de crédito. La
  * emite el contador con un botón, nunca sola. Ver docs/mercadopago.md.
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/index';
 import { comprobantes, movimientos, type Comprobante, type Movimiento } from '../db/schema';
 import { TIPO_CBTE, fechaArca } from '../arca/wsfe';
@@ -32,9 +32,34 @@ export async function devolucionesPendientes(db: Db, clienteId: number): Promise
     .leftJoin(comprobantes, eq(comprobantes.id, movimientos.comprobanteId))
     .where(and(eq(movimientos.clienteId, clienteId), sql`${movimientos.devuelto} > ${movimientos.devolucionAcreditada}`))
     .orderBy(movimientos.fecha);
+  // Notas de crédito hechas a mano sobre esas facturas (las de una devolución ya están en devolucionAcreditada): lo que
+  // cubren no se vuelve a proponer. Si una factura tiene varios cobros devueltos, se aplican del más viejo al más nuevo.
+  const facturas = [...new Set(filas.flatMap(({ c }) => (c?.estado === 'emitido' ? [c.id] : [])))];
+  const aparte = new Map<number, number>();
+  if (facturas.length) {
+    const notas = await db
+      .select({ factura: comprobantes.asociadoId, total: sql<string>`sum(${comprobantes.importe})` })
+      .from(comprobantes)
+      .where(
+        and(
+          inArray(comprobantes.asociadoId, facturas),
+          eq(comprobantes.tipo, TIPO_CBTE.notaCreditoC),
+          isNull(comprobantes.movimientoId),
+          ne(comprobantes.estado, 'rechazado'),
+        ),
+      )
+      .groupBy(comprobantes.asociadoId);
+    for (const n of notas) aparte.set(n.factura!, Number(n.total));
+  }
+
   const lista: DevolucionPendiente[] = [];
   for (const { m, c } of filas) {
-    const importe = redondear(Number(m.devuelto) - Number(m.devolucionAcreditada));
+    let importe = redondear(Number(m.devuelto) - Number(m.devolucionAcreditada));
+    if (importe > 0 && c && aparte.has(c.id)) {
+      const cubierto = Math.min(importe, aparte.get(c.id)!);
+      aparte.set(c.id, redondear(aparte.get(c.id)! - cubierto));
+      importe = redondear(importe - cubierto);
+    }
     if (importe <= 0) continue;
     if (c?.estado === 'emitido') lista.push({ movimiento: m, factura: c, importe });
     else if (!c && m.simuladaId) lista.push({ movimiento: m, factura: null, importe });
@@ -89,6 +114,7 @@ export async function emitirNotaDeCredito(db: Db, clienteId: number, movimientoI
         importe: pendiente.importe,
         descripcion: 'Devolución',
         asociadoId: factura.id,
+        movimientoId,
         // El período y el vencimiento de pago no pueden ser anteriores a la fecha de la nota.
         ...(factura.concepto !== 1 ? { servicioDesde: hoy, servicioHasta: hoy, vencimientoPago: hoy } : {}),
       },
@@ -105,4 +131,32 @@ export async function emitirNotaDeCredito(db: Db, clienteId: number, movimientoI
     detalle: { notaId, facturaId: factura.id, importe: pendiente.importe },
   });
   return { notaId, importe: pendiente.importe };
+}
+
+/**
+ * Una nota de crédito por una devolución que ARCA rechazó no acredita nada: la devolución vuelve a quedar pendiente (y a
+ * figurar en "Devoluciones para revisar") para emitirla de nuevo. Se hace una sola vez por nota.
+ */
+export async function reabrirDevolucion(db: Db, notaId: number): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [nota] = await tx
+      .update(comprobantes)
+      .set({ reabierta: true })
+      .where(
+        and(
+          eq(comprobantes.id, notaId),
+          eq(comprobantes.tipo, TIPO_CBTE.notaCreditoC),
+          eq(comprobantes.estado, 'rechazado'),
+          eq(comprobantes.reabierta, false),
+          sql`${comprobantes.movimientoId} is not null`,
+        ),
+      )
+      .returning({ movimientoId: comprobantes.movimientoId, importe: comprobantes.importe });
+    if (!nota) return false;
+    await tx
+      .update(movimientos)
+      .set({ devolucionAcreditada: sql`greatest(0, ${movimientos.devolucionAcreditada} - ${nota.importe}::numeric)`, actualizado: new Date() })
+      .where(eq(movimientos.id, nota.movimientoId!));
+    return true;
+  });
 }

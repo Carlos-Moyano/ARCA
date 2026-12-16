@@ -63,7 +63,7 @@ export function evaluarRiesgo(cliente: DatosFicha, porMes: FacturadoPorMes, fact
 /** Todos los clientes activos, cada uno con su riesgo a la fecha (AAAAMMDD). */
 export async function cargarCartera(db: Db, hoy: string) {
   const [clientes, porCliente] = await Promise.all([
-    tableroClientes(db),
+    tableroClientes(db, hoy),
     facturadoPorClienteYMes(db, `${sumarMeses(hoy.slice(0, 6), -12)}01`),
   ]);
   return clientes.map((f) => ({

@@ -44,7 +44,11 @@ export async function importarMovimientos(db: Db, clienteId: number, mp: Buscado
     const mpId = String(p.id);
     const cambiante = {
       estadoMp: String(p.status),
-      devuelto: Number(p.transaction_amount_refunded ?? 0).toFixed(2),
+      // Un contracargo devuelve todo el cobro aunque Mercado Pago no lo informe como reintegro.
+      devuelto: (['charged_back', 'refunded'].includes(String(p.status))
+        ? Math.max(Number(p.transaction_amount_refunded ?? 0), Number(p.transaction_amount ?? 0))
+        : Number(p.transaction_amount_refunded ?? 0)
+      ).toFixed(2),
       comisiones: (p.fee_details ?? [])
         .filter((f: any) => f.fee_payer !== 'payer')
         .reduce((s: number, f: any) => s + Number(f.amount ?? 0), 0)

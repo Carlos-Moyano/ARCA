@@ -23,7 +23,7 @@ async function facturar(importe: number) {
     tipo: 11,
     puntoVenta: 1,
     numero: ++numero,
-    fecha: fechaArca(new Date()),
+    fecha: fechaArca(AHORA),
     concepto: 2,
     docTipo: 99,
     docNro: '0',

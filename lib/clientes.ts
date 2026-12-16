@@ -66,7 +66,19 @@ export async function crearCliente(db: Db, datos: DatosCliente, usuarioId: numbe
 
 export async function actualizarCliente(db: Db, id: number, datos: DatosCliente, usuarioId: number | null) {
   const v = esquemaCliente.parse(datos);
-  const [act] = await db.update(clientes).set(v).where(eq(clientes.id, id)).returning();
+  const [antes] = await db.select({ cuit: clientes.cuit, puntoVenta: clientes.puntoVenta }).from(clientes).where(eq(clientes.id, id));
+  if (!antes) throw new Error('Cliente inexistente');
+  // La delegación se verificó para ese CUIT y ese punto de venta: si cambia alguno, hay que verificarla de nuevo.
+  const cambiaLaDelegacion = antes.cuit !== v.cuit || antes.puntoVenta !== v.puntoVenta;
+  if (antes.cuit !== v.cuit) {
+    const [otro] = await db.select({ id: clientes.id }).from(clientes).where(eq(clientes.cuit, v.cuit));
+    if (otro) throw new Error('Ya hay un cliente con ese CUIT');
+  }
+  const [act] = await db
+    .update(clientes)
+    .set({ ...v, ...(cambiaLaDelegacion ? { delegacionEstado: 'pendiente' as const, delegacionDetalle: null, delegacionVerificada: null } : {}) })
+    .where(eq(clientes.id, id))
+    .returning();
   await registrar(db, { usuarioId, accion: 'cliente.actualizado', entidad: 'cliente', entidadId: id, detalle: v });
   return act;
 }
@@ -122,6 +134,8 @@ export async function verificarDelegacion(db: Db, wsfe: ServicioFacturacion & { 
   return { estado, detalle };
 }
 
+const LOTE_DE_IMPORTACION = 500;
+
 /** Importa el historial de "Mis Comprobantes". Los que ya existen (mismo tipo, punto y número) se saltean. */
 export async function importarHistorial(
   db: Db,
@@ -131,26 +145,29 @@ export async function importarHistorial(
   { descargado = new Date(), completo = true }: { descargado?: Date; completo?: boolean } = {},
 ) {
   let importados = 0;
-  for (const f of filas) {
+  // De a lotes: una consulta por fila son miles de viajes a la base (que está lejos del servidor).
+  for (let i = 0; i < filas.length; i += LOTE_DE_IMPORTACION) {
     const r = await db
       .insert(comprobantes)
-      .values({
-        clienteId,
-        tipo: f.tipo,
-        puntoVenta: f.puntoVenta,
-        numero: f.numero,
-        fecha: f.fecha,
-        concepto: 2,
-        docTipo: f.docTipo,
-        docNro: f.docNro,
-        receptorNombre: f.receptorNombre,
-        condicionIvaReceptor: f.docTipo === 99 ? 5 : 0,
-        importe: Math.abs(f.importe).toFixed(2),
-        origen: 'importado',
-        estado: 'emitido',
-        cae: f.cae,
-        creadoPor: usuarioId,
-      })
+      .values(
+        filas.slice(i, i + LOTE_DE_IMPORTACION).map((f) => ({
+          clienteId,
+          tipo: f.tipo,
+          puntoVenta: f.puntoVenta,
+          numero: f.numero,
+          fecha: f.fecha,
+          concepto: 2,
+          docTipo: f.docTipo,
+          docNro: f.docNro,
+          receptorNombre: f.receptorNombre,
+          condicionIvaReceptor: f.docTipo === 99 ? 5 : 0,
+          importe: Math.abs(f.importe).toFixed(2),
+          origen: 'importado' as const,
+          estado: 'emitido' as const,
+          cae: f.cae,
+          creadoPor: usuarioId,
+        })),
+      )
       .onConflictDoNothing()
       .returning({ id: comprobantes.id });
     importados += r.length;

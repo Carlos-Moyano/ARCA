@@ -21,7 +21,14 @@ const CARPETA_MIGRACIONES = 'drizzle';
 const global = globalThis as unknown as { __dbMonotributo?: Promise<Db> };
 
 export function obtenerDb(): Promise<Db> {
-  global.__dbMonotributo ??= crear(process.env.DATABASE_URL);
+  if (!global.__dbMonotributo) {
+    const abriendo = crear(process.env.DATABASE_URL);
+    global.__dbMonotributo = abriendo;
+    // Si falla (un corte de la base justo al arrancar), no se queda guardado el fallo: el próximo pedido lo reintenta.
+    abriendo.catch(() => {
+      if (global.__dbMonotributo === abriendo) global.__dbMonotributo = undefined;
+    });
+  }
   return global.__dbMonotributo;
 }
 
@@ -30,7 +37,13 @@ export async function crear(url: string | undefined): Promise<Db> {
   if (url && url !== 'memory://') {
     const cliente = postgres(url, { max: 5, prepare: false });
     const db = drizzlePg(cliente, { schema });
-    await migratePg(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    try {
+      await migratePg(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    } catch (e) {
+      // No dejar abiertas las conexiones de un intento fallido: se reintenta con otras nuevas.
+      await cliente.end({ timeout: 1 }).catch(() => undefined);
+      throw e;
+    }
     return db;
   }
   let lite: PGlite;

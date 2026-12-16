@@ -126,6 +126,36 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 - **Sin tocar, decisión pendiente:** qué puede hacer el rol `colaborador` (hoy casi todo menos la configuración).
 - Migración `0014`.
 
+## Auditoría de código: bloque 3 (devoluciones, límites e infraestructura)
+
+- **H-08, devoluciones:** una nota de crédito rechazada devuelve la devolución a pendiente y se avisa; las notas manuales se
+  descuentan; los contracargos se tratan como devueltos por el total. Detalle en `docs/mercadopago.md` (Devoluciones). Migración
+  `0015` (`comprobantes.movimiento_id`, `reabierta`).
+- **H-11, archivos de ARCA:** el tope de 10 MB descomprimidos vale por cada .zip entero (antes, por cada CSV adentro: hasta 200 MB),
+  y un .zip cortado o armado a mano da "dañado" en vez de un fallo interno. El historial se carga de a 500 filas por consulta.
+- **H-12:** el TLS flojo que piden los servidores de ARCA (`SECLEVEL=1`) ahora es **solo para ARCA**; Mercado Pago usa el normal.
+  Si la base falla al arrancar, el próximo pedido reintenta en vez de quedar roto hasta reiniciar el servicio.
+- **H-13:** cambiar el CUIT o el punto de venta de un cliente vuelve su delegación a "pendiente" (hay que verificarla de nuevo);
+  no se puede pasar a un CUIT que ya es de otro. `contarSinConfirmar` cuenta en la base. Los índices y la clave foránea de
+  `asociado_id` ya estaban (bloque 1). El cron no arranca un paso si ya pasó el tiempo que le corresponde (cierre hasta los
+  80 s, cola hasta los 95 s…): lo saltado corre en la vuelta siguiente y la respuesta lo lista en `omitidos`.
+- **H-15:** la ventana de 12 meses se calcula sobre el calendario argentino y con la fecha que se le pasa (antes, con el reloj y
+  el huso del servidor, ignorando la fecha de las alertas). La prueba de alertas ya no depende del día en que se corre.
+- **No se hizo, a propósito:** los `CHECK` de base (importes y `devolucion_acreditada <= devuelto`; riesgo con datos importados);
+  el `LIMIT` de `movimientosDe` (se usa para los totales por mes y los falsearía); que las pruebas no necesiten `openssl` (es del
+  entorno Windows del auditor, en Render sobra); pruebas de rutas HTTP y de las acciones de Next (piden montar el servidor).
+
+## Auditoría de código: estado final
+
+- Los 16 hallazgos del informe (`docs/auditoria-informe.md`) están revisados: H-01 a H-15 corregidos en los bloques 1 a 3
+  (H-14 con un dato inexacto del informe, ver arriba); H-09 y H-10 con las decisiones anotadas en el bloque 2.
+- **H-16 (informativo), sin cambios de código:** el plazo de fechado de productos y el cruce de mes ya estaban analizados en
+  `docs/mercadopago.md` (si ARCA lo rechazara, la factura queda "rechazada" y el cierre avisa). Los datos personales de los
+  pagadores (documento, nombre, mail) se guardan porque la bandeja, las reglas y el envío de la factura los necesitan: queda
+  pendiente la parte legal ya anotada en `docs/plan.md` (registro de la base, política de privacidad, autorización firmada).
+- **Sigue sin probarse:** las rutas HTTP y las acciones de Next (autorización por rol en pantalla), que piden montar el servidor.
+  Y nada de esto corrió todavía en Render: las migraciones 0010 a 0015 se aplican solas en el primer arranque.
+
 ## Cómo correr en local
 
 ```bash

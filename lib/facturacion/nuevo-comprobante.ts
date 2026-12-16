@@ -30,6 +30,8 @@ export const esquemaComprobante = z
     servicioHasta: fecha.optional().or(z.literal('')),
     vencimientoPago: fecha.optional().or(z.literal('')),
     asociadoId: z.coerce.number().int().positive().optional(),
+    /** Solo para las notas de crédito por una devolución de Mercado Pago: el cobro que acreditan. */
+    movimientoId: z.coerce.number().int().positive().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.docTipo === TIPO_DOC.consumidorFinal) {
@@ -145,6 +147,7 @@ async function guardarComprobante(db: Db, datos: DatosComprobante, usuarioId: nu
       servicioHasta: aArca(v.servicioHasta || undefined),
       vencimientoPago: aArca(v.vencimientoPago || undefined),
       asociadoId: v.asociadoId ?? null,
+      movimientoId: v.movimientoId ?? null,
       origen,
       creadoPor: usuarioId,
     })
