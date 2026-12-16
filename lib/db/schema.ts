@@ -247,6 +247,10 @@ export const movimientos = pgTable(
     origen: text('origen').$type<'regla' | 'manual'>().notNull().default('regla'),
     /** La factura emitida por este cobro. Varios cobros comparten una si el cliente factura una global por día. */
     comprobanteId: integer('comprobante_id').references(() => comprobantes.id),
+    /** Cuánto de lo devuelto ya está cubierto por notas de crédito emitidas. */
+    devolucionAcreditada: numeric('devolucion_acreditada', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** Hasta qué importe devuelto ya se avisó al contador (para no repetir el aviso). */
+    devolucionAvisada: numeric('devolucion_avisada', { precision: 14, scale: 2 }).notNull().default('0'),
     /** La factura que el cierre habría emitido, en modo simulación. No existe en ARCA. */
     simuladaId: integer('simulada_id').references(() => facturasSimuladas.id),
     /** Por qué el cierre diario no pudo facturarlo. */

@@ -107,6 +107,22 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - Una factura rechazada no se rehace sola: el cobro sigue vinculado a ella y hay que resolverlo a mano.
 - Al pasar un cliente a activo conviene hacerlo de a uno y mirar el resultado el primer día.
 
+## Devoluciones
+
+- La importación ya trae lo devuelto (`movimientos.devuelto`). Un cobro devuelto del todo no se factura; uno devuelto en parte
+  se factura por la diferencia (ver Cierre diario).
+- Si el cobro **ya estaba facturado** (factura emitida por el cierre) y después se devuelve, la app **propone** una nota de
+  crédito C por lo devuelto que todavía no cubre ninguna nota (`lib/mercadopago/devoluciones.ts`):
+  - Aparece en **Ver cobros → Devoluciones para revisar**, y el cierre diario lo avisa por mail al contador, una vez por cada
+    importe devuelto (`devolucion_avisada`).
+  - La **emite el contador** con el botón *Emitir nota de crédito*: nunca sale sola. Es una nota C asociada a la factura,
+    con la fecha de hoy y por lo devuelto (en un cobro devuelto en partes, una nota por cada tramo). Entra a la cola de emisión
+    normal. `movimientos.devolucion_acreditada` registra lo ya cubierto.
+  - El botón respeta el **seguro general** de emisión real: apagado, no se puede emitir.
+  - Si la factura del cobro era solo una simulación, solo se avisa ("con el cierre activo correspondería una nota de crédito").
+- No se hace nada con los contracargos (`charged_back`) más allá de tratarlos como devueltos: falta ver uno real.
+- Una nota de crédito rechazada por ARCA no se rehace sola.
+
 ## Retención de Ingresos Brutos como pista
 
 - La RG 9/2022 de la Comisión Arbitral (leída completa) solo crea el sistema SIRCUPA: **no trae las exclusiones**. Esas las

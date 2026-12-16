@@ -1,0 +1,96 @@
+/**
+ * Devoluciones: cuando un cobro ya facturado se devuelve en Mercado Pago, la app propone la nota de crédito. La
+ * emite el contador con un botón, nunca sola. Ver docs/mercadopago.md.
+ */
+import { and, eq, sql } from 'drizzle-orm';
+import type { Db } from '../db/index';
+import { comprobantes, movimientos, type Comprobante, type Movimiento } from '../db/schema';
+import { TIPO_CBTE, fechaArca } from '../arca/wsfe';
+import { registrar } from '../auditoria';
+import { crearComprobante } from '../facturacion/nuevo-comprobante';
+import { emisionRealHabilitada } from './seguro';
+
+export interface DevolucionPendiente {
+  movimiento: Movimiento;
+  /** La factura emitida por ese cobro. null si solo estaba simulada. */
+  factura: Comprobante | null;
+  /** Lo devuelto que todavía no cubre ninguna nota de crédito. */
+  importe: number;
+}
+
+const redondear = (n: number) => Math.round(n * 100) / 100;
+const aIso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+
+/**
+ * Cobros devueltos (en todo o en parte) cuya factura ya salió o se habría emitido en la simulación, con lo que falta
+ * acreditar. Los cobros que nunca se facturaron no figuran: no hay nada que corregir.
+ */
+export async function devolucionesPendientes(db: Db, clienteId: number): Promise<DevolucionPendiente[]> {
+  const filas = await db
+    .select({ m: movimientos, c: comprobantes })
+    .from(movimientos)
+    .leftJoin(comprobantes, eq(comprobantes.id, movimientos.comprobanteId))
+    .where(and(eq(movimientos.clienteId, clienteId), sql`${movimientos.devuelto} > ${movimientos.devolucionAcreditada}`))
+    .orderBy(movimientos.fecha);
+  const lista: DevolucionPendiente[] = [];
+  for (const { m, c } of filas) {
+    const importe = redondear(Number(m.devuelto) - Number(m.devolucionAcreditada));
+    if (importe <= 0) continue;
+    if (c?.estado === 'emitido') lista.push({ movimiento: m, factura: c, importe });
+    else if (!c && m.simuladaId) lista.push({ movimiento: m, factura: null, importe });
+  }
+  return lista;
+}
+
+/**
+ * Emite la nota de crédito C por lo devuelto de un cobro, asociada a su factura y con la fecha de hoy. Solo con el
+ * seguro general de emisión real encendido, como las facturas del cierre.
+ */
+export async function emitirNotaDeCredito(db: Db, clienteId: number, movimientoId: number, usuarioId: number | null, ahora = new Date()) {
+  if (!(await emisionRealHabilitada(db))) {
+    throw new Error('La emisión real desde los cobros no está habilitada: en Configuración se habilita para todo el estudio');
+  }
+  const pendiente = (await devolucionesPendientes(db, clienteId)).find((d) => d.movimiento.id === movimientoId);
+  if (!pendiente) throw new Error('Ese cobro no tiene una devolución pendiente de acreditar');
+  const { movimiento, factura } = pendiente;
+  if (!factura) throw new Error('Esa factura era solo una simulación: no hay nada que acreditar');
+
+  const hoy = aIso(fechaArca(ahora));
+  let notaId = 0;
+  await db.transaction(async (tx) => {
+    const nota = await crearComprobante(
+      tx as unknown as Db,
+      {
+        clienteId,
+        tipo: TIPO_CBTE.notaCreditoC,
+        fecha: hoy,
+        concepto: factura.concepto,
+        docTipo: factura.docTipo,
+        docNro: factura.docNro,
+        receptorNombre: factura.receptorNombre ?? undefined,
+        receptorDomicilio: factura.receptorDomicilio ?? undefined,
+        condicionIvaReceptor: factura.condicionIvaReceptor,
+        importe: pendiente.importe,
+        descripcion: 'Devolución',
+        asociadoId: factura.id,
+        // El período y el vencimiento de pago no pueden ser anteriores a la fecha de la nota.
+        ...(factura.concepto !== 1 ? { servicioDesde: hoy, servicioHasta: hoy, vencimientoPago: hoy } : {}),
+      },
+      usuarioId,
+      'mercadopago',
+    );
+    notaId = nota.id;
+    await tx
+      .update(movimientos)
+      .set({ devolucionAcreditada: sql`${movimientos.devolucionAcreditada} + ${pendiente.importe.toFixed(2)}`, actualizado: new Date() })
+      .where(eq(movimientos.id, movimientoId));
+  });
+  await registrar(db, {
+    usuarioId,
+    accion: 'devolucion.nota_de_credito',
+    entidad: 'movimiento',
+    entidadId: movimientoId,
+    detalle: { notaId, facturaId: factura.id, importe: pendiente.importe },
+  });
+  return { notaId, importe: pendiente.importe };
+}

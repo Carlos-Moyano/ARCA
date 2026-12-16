@@ -84,7 +84,11 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 
 - Modo "simulación" del cierre (migración `0010`, tabla `facturas_simuladas`) y seguro general de emisión real, apagado:
   hoy el cierre no puede emitir ninguna factura. Detalle en `docs/mercadopago.md`.
-- Sigue: devoluciones (7) y envío de la factura (8).
+## Fase 3, punto 7: devoluciones
+
+- `lib/mercadopago/devoluciones.ts` (migración `0011`): propone la nota de crédito de un cobro facturado y devuelto; la emite el
+  contador. El seguro general vive ahora en `lib/mercadopago/seguro.ts`.
+- Sigue: envío de la factura al comprador (8).
 
 ## Cómo correr en local
 

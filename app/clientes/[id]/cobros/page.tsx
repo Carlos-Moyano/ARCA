@@ -10,7 +10,9 @@ import { movimientosDe, retencionDe, totalesPorMes } from '../../../../lib/merca
 import { ajustesDeCierre } from '../../../../lib/mercadopago/cierre';
 import { MOTIVOS } from '../../../../lib/mercadopago/reglas';
 import { Aviso, EtiquetaComprobante } from '../../../componentes';
-import { actualizarCobrosAccion } from './acciones';
+import { devolucionesPendientes } from '../../../../lib/mercadopago/devoluciones';
+import { emisionRealHabilitada } from '../../../../lib/mercadopago/seguro';
+import { actualizarCobrosAccion, emitirNotaDeCreditoAccion } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +49,8 @@ export default async function Cobros({
   const lista = await movimientosDe(db, id);
   const meses = totalesPorMes(lista);
   const cierre = await ajustesDeCierre(db, id);
+  const devoluciones = await devolucionesPendientes(db, id);
+  const emisionReal = await emisionRealHabilitada(db);
   const simuladas = await db.select().from(facturasSimuladas).where(eq(facturasSimuladas.clienteId, id)).orderBy(desc(facturasSimuladas.fecha)).limit(60);
   const totalSimulado = simuladas.reduce((t, x) => t + Number(x.importe), 0);
   const idsFactura = [...new Set(lista.flatMap((m) => (m.comprobanteId ? [m.comprobanteId] : [])))];
@@ -75,6 +79,43 @@ export default async function Cobros({
         Lo que entró a la cuenta, sin los movimientos entre sus reservas. La clasificación es una propuesta según las reglas del
         cliente: todavía no se factura nada desde acá.
       </p>
+      {devoluciones.length > 0 && (
+        <div className="tarjeta">
+          <h2>Devoluciones para revisar</h2>
+          <p className="suave">
+            Cobros ya facturados que se devolvieron en Mercado Pago. Corresponde una nota de crédito por lo devuelto; la emite el
+            contador, nunca sale sola.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Cobro</th>
+                <th className="num">A acreditar</th>
+                <th>Factura</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {devoluciones.map((d) => (
+                <tr key={d.movimiento.id}>
+                  <td>{fechaLegible(fechaArca(d.movimiento.fecha))}</td>
+                  <td className="num">{pesos(d.importe)}</td>
+                  <td>{d.factura ? `Factura C ${d.factura.numero ?? 'sin número'}` : 'Simulada: no se emitió'}</td>
+                  <td>
+                    {d.factura && usuario.rol === 'contador' && emisionReal ? (
+                      <form action={emitirNotaDeCreditoAccion.bind(null, id, d.movimiento.id)}>
+                        <button type="submit">Emitir nota de crédito</button>
+                      </form>
+                    ) : d.factura ? (
+                      <span className="suave">{emisionReal ? 'La emite el contador' : 'Emisión real apagada'}</span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {(cierre.cierre === 'simulacion' || simuladas.length > 0) && (
         <div className="tarjeta">
           <h2>Simulación del cierre</h2>

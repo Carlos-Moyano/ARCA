@@ -7,6 +7,7 @@ import { exigirUsuario } from '../../../../lib/web/sesion';
 import { conexionDe, configMp, tokenDe } from '../../../../lib/mercadopago/conexion';
 import { MercadoPago } from '../../../../lib/mercadopago/client';
 import { importarMovimientos } from '../../../../lib/mercadopago/movimientos';
+import { emitirNotaDeCredito } from '../../../../lib/mercadopago/devoluciones';
 
 export async function actualizarCobrosAccion(clienteId: number) {
   await exigirUsuario(['contador', 'colaborador']);
@@ -24,4 +25,19 @@ export async function actualizarCobrosAccion(clienteId: number) {
   }
   revalidatePath(`/clientes/${clienteId}/cobros`);
   volver('ok', `${nuevos} cobros nuevos`);
+}
+
+/** El contador emite la nota de crédito que la app propuso por una devolución. */
+export async function emitirNotaDeCreditoAccion(clienteId: number, movimientoId: number) {
+  const u = await exigirUsuario(['contador']);
+  const volver = (tipo: 'ok' | 'error', mensaje: string): never =>
+    redirect(`/clientes/${clienteId}/cobros?${tipo}=${encodeURIComponent(mensaje)}`);
+  try {
+    const { importe } = await emitirNotaDeCredito(await obtenerDb(), clienteId, movimientoId, u.id);
+    revalidatePath(`/clientes/${clienteId}/cobros`);
+    volver('ok', `Nota de crédito por ${importe.toLocaleString('es-AR', { minimumFractionDigits: 2 })} en cola: sale en la próxima pasada de emisión.`);
+  } catch (e) {
+    if ((e as { digest?: string }).digest?.startsWith('NEXT_REDIRECT')) throw e;
+    volver('error', (e as Error).message);
+  }
 }

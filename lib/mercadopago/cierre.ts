@@ -6,14 +6,16 @@
  */
 import { and, desc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/index';
-import { clientes, comprobantes, configuracion, facturasSimuladas, movimientos, reglasCobros, usuarios, type Cliente, type Movimiento } from '../db/schema';
+import { clientes, comprobantes, facturasSimuladas, movimientos, reglasCobros, usuarios, type Cliente, type Movimiento } from '../db/schema';
 import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe';
 import { registrar } from '../auditoria';
 import { MAX_INTENTOS } from '../facturacion/emision';
 import { crearComprobante, validarComprobante } from '../facturacion/nuevo-comprobante';
 import { fechaLegible } from '../facturacion/pdf';
 import type { EnviarMail } from '../mail';
+import { devolucionesPendientes } from './devoluciones';
 import { TIPOS_DE_VENTA_INICIALES } from './reglas';
+import { CLAVE_EMISION_REAL, emisionRealHabilitada, habilitarEmisionReal } from './seguro';
 
 /**
  * Cuántos días después del cobro se puede emitir con la fecha del cobro: ARCA acepta fechas hasta 5 días antes o
@@ -61,21 +63,7 @@ export async function ajustesDeCierre(db: Db, clienteId: number): Promise<Ajuste
   };
 }
 
-/** Seguro general: mientras no se habilite, ningún cliente emite facturas reales desde sus cobros, aunque esté en "activo". */
-export const CLAVE_EMISION_REAL = 'cierre.emision_real';
-
-export async function emisionRealHabilitada(db: Db): Promise<boolean> {
-  const [fila] = await db.select().from(configuracion).where(eq(configuracion.clave, CLAVE_EMISION_REAL));
-  return fila?.valor === true;
-}
-
-export async function habilitarEmisionReal(db: Db, habilitada: boolean, usuarioId: number | null) {
-  await db
-    .insert(configuracion)
-    .values({ clave: CLAVE_EMISION_REAL, valor: habilitada })
-    .onConflictDoUpdate({ target: configuracion.clave, set: { valor: habilitada, actualizado: new Date() } });
-  await registrar(db, { usuarioId, accion: 'cierre.emision_real', entidad: 'configuracion', detalle: { habilitada } });
-}
+export { CLAVE_EMISION_REAL, emisionRealHabilitada, habilitarEmisionReal };
 
 /** Cambia el modo del cierre de un cliente: apagado, simulación (no emite nada) o activo (emite, si el seguro general lo permite). */
 export async function guardarCierre(
@@ -116,7 +104,7 @@ export interface ResumenCierre {
   avisos: number;
 }
 
-type Novedades = { lineas: string[]; marcar: number[] };
+type Novedades = { lineas: string[]; marcar: number[]; devoluciones: { id: number; hasta: number }[] };
 
 const importeDe = (m: Pick<Movimiento, 'bruto' | 'devuelto'>) => Math.round((Number(m.bruto) - Number(m.devuelto)) * 100) / 100;
 const pesos = (n: number) => `$${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -172,7 +160,7 @@ async function cerrarCliente(
   res: ResumenCierre,
   real: boolean,
 ): Promise<Novedades> {
-  const nov: Novedades = { lineas: [], marcar: [] };
+  const nov: Novedades = { lineas: [], marcar: [], devoluciones: [] };
   const avisar = (m: Movimiento, texto: string) => {
     if (m.escalado) return;
     nov.lineas.push(texto);
@@ -312,6 +300,19 @@ async function cerrarCliente(
   };
   grupo(porVencer, (n, total) => `${n} cobro(s) sin confirmar por ${pesos(total)}: el plazo para fecharlos con el día del cobro vence en ${DIAS_DE_AVISO} días o menos.`);
   grupo(vencidos, (n, total) => `${n} cobro(s) sin confirmar por ${pesos(total)}: ya venció el plazo para fecharlos con el día del cobro.`);
+
+  // 5. Cobros ya facturados que se devolvieron en Mercado Pago: corresponde una nota de crédito.
+  for (const d of await devolucionesPendientes(db, cliente.id)) {
+    const devuelto = Number(d.movimiento.devuelto);
+    if (devuelto <= Number(d.movimiento.devolucionAvisada)) continue;
+    const cobro = `${fechaLegible(fechaArca(d.movimiento.fecha))}, ${pesos(importeDe({ bruto: d.movimiento.bruto, devuelto: '0' }))}`;
+    nov.lineas.push(
+      d.factura
+        ? `${cobro}: se devolvieron ${pesos(d.importe)} en Mercado Pago. Corresponde una nota de crédito sobre la factura ${d.factura.numero ?? 'sin número'}; se emite desde Ver cobros.`
+        : `${cobro}: se devolvieron ${pesos(d.importe)} en Mercado Pago. Con el cierre activo correspondería una nota de crédito.`,
+    );
+    nov.devoluciones.push({ id: d.movimiento.id, hasta: devuelto });
+  }
   return nov;
 }
 
@@ -368,8 +369,11 @@ export async function cierreDiario(db: Db, enviar: EnviarMail | null, ahora = ne
   }
   // Se marca como avisado solo si le llegó a todos; si no, se vuelve a avisar en el cierre siguiente.
   const marcar = novedades.flatMap(({ nov }) => nov.marcar);
-  if (enviados === contadores.length && marcar.length) {
-    await db.update(movimientos).set({ escalado: new Date() }).where(inArray(movimientos.id, marcar));
+  if (enviados === contadores.length) {
+    if (marcar.length) await db.update(movimientos).set({ escalado: new Date() }).where(inArray(movimientos.id, marcar));
+    for (const { id, hasta } of novedades.flatMap(({ nov }) => nov.devoluciones)) {
+      await db.update(movimientos).set({ devolucionAvisada: hasta.toFixed(2) }).where(eq(movimientos.id, id));
+    }
   }
   return resumen;
 }

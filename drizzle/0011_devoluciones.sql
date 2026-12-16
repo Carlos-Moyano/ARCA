@@ -1,0 +1,2 @@
+ALTER TABLE "movimientos" ADD COLUMN "devolucion_acreditada" numeric(14, 2) DEFAULT '0' NOT NULL;--> statement-breakpoint
+ALTER TABLE "movimientos" ADD COLUMN "devolucion_avisada" numeric(14, 2) DEFAULT '0' NOT NULL;
