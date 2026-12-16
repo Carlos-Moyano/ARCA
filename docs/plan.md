@@ -153,6 +153,17 @@ El objetivo es **despejar los riesgos técnicos antes de construir nada grande**
 
 **Total estimado: 4 a 5 meses** hasta tener la cartera en uso.
 
+### Estimación del MVP (16/12/2026)
+
+MVP = un cliente real factura su día con la bandeja (entregable de la Fase 3). El código de la Fase 3 está completo; lo que falta es validación y requisitos de afuera:
+
+- Reconectar Mercado Pago del cliente piloto y ver cobros reales por QR, Point y link, y una devolución real.
+- Dos semanas en modo simulación (punto 6) y recién entonces encender `cierre.emision_real` (hoy apagado a pedido del cliente).
+- Parte legal de los datos de los pagadores (Ley 25.326): registro de la base, política de privacidad, autorización firmada.
+- Revisar con Carlos el semáforo del tablero, el período de recategorización y los topes de `lib/categorias/escalas.ts`.
+
+Estimación orientativa: **3 a 5 semanas** hasta un cliente facturando con la bandeja, casi todo de espera (simulación y trámite legal). El cruce "acreditado vs. facturado" (Fase 4, punto 1) suma 1 o 2 semanas de desarrollo y puede ir en paralelo; el rediseño del frontend para clientes, aparte.
+
 ## 4. Seguridad y cumplimiento (transversal, desde la Fase 1)
 
 - **Clave privada del certificado de ARCA** en la bóveda de secretos, nunca en el código ni en el repositorio.
@@ -194,6 +205,8 @@ El objetivo es **despejar los riesgos técnicos antes de construir nada grande**
 - Facturación por WhatsApp o audio.
 - App nativa (la web móvil alcanza para el piloto; puede instalarse como app desde el navegador).
 - App con la marca del estudio para clientes: la web ya puede llevar tu marca; una app propia en las tiendas, más adelante.
+- **App para Android/iOS: largo plazo** (decidido el 16/12/2026). Camino previsto: primero web instalable desde el navegador (manifiesto e íconos; hoy no está, es poco trabajo y conviene después de rehacer el frontend) y tiendas solo si los clientes lo piden. Cuenta de Apple: unos USD 99 por año; Apple suele rechazar apps que son solo una web envuelta.
+- **Autogestión abierta** (alguien sin estudio que se registra solo y paga): es otro producto. Hoy todo cuelga del CUIT de Carlos como representante, y eso es una decisión comercial y legal, no solo técnica. El rol `cliente` actual es una ficha filtrada a un cliente, sin diseño propio para celular.
 - Responsables inscriptos (facturas A/B).
 
 ## 9. Decisiones
@@ -207,3 +220,6 @@ El objetivo es **despejar los riesgos técnicos antes de construir nada grande**
 | 5 | Hora del cierre diario | Pendiente (recomendación: 23:00, con confirmaciones hasta el mediodía siguiente) |
 | 6 | Canal de avisos | Pendiente (recomendación: mail en el piloto; WhatsApp después) |
 | 7 | Clientes piloto | Hay al menos un cliente de prueba disponible |
+| 8 | Dominio propio | Pendiente: sí se puede en Render (Settings → Custom Domains, CNAME en Cloudflare, variable `APP_URL`, nueva URL de retorno en Mercado Pago y dirección en `supabase/cron.sql`) |
+| 9 | Rol `colaborador` | **Pospuesto** (16/12/2026): no se usa hasta definir qué puede hacer |
+| 10 | App Android/iOS | **Largo plazo**: primero web instalable (ver sección 8) |

@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en otra sesión)
 
-_Actualizado: 14/12/2026._
+_Actualizado: 16/12/2026._
 
 ## Documentos
 
@@ -123,7 +123,8 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
   Si cambia `APP_SECRET`, las conexiones de Mercado Pago ilegibles no se marcan como caídas. El PDF de una nota de crédito se llama así.
 - **Informe inexacto:** el informe dice que no se valida el largo de `APP_SECRET`; sí se valida (16 caracteres como mínimo, `derivar` en
   `lib/arca/certificado.ts`).
-- **Sin tocar, decisión pendiente:** qué puede hacer el rol `colaborador` (hoy casi todo menos la configuración).
+- **Sin tocar, decisión pendiente:** qué puede hacer el rol `colaborador` (hoy casi todo menos la configuración). El 16/12/2026
+  Carlos decidió dejarlo para más adelante: no usar el rol `colaborador` hasta definirlo.
 - Migración `0014`.
 
 ## Auditoría de código: bloque 3 (devoluciones, límites e infraestructura)
@@ -155,6 +156,19 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
   pendiente la parte legal ya anotada en `docs/plan.md` (registro de la base, política de privacidad, autorización firmada).
 - **Sigue sin probarse:** las rutas HTTP y las acciones de Next (autorización por rol en pantalla), que piden montar el servidor.
   Y nada de esto corrió todavía en Render: las migraciones 0010 a 0015 se aplican solas en el primer arranque.
+
+## Puesta en producción de la auditoría y pruebas manuales (16/12/2026)
+
+- Render publicó `11c500c` (Live): arranque limpio, sin errores en 24 horas y cabeceras de seguridad presentes. Las migraciones 0010 a 0015 se
+  aplicaron sin errores visibles; no se miraron las tablas.
+- Probado a mano por Carlos: Mi cuenta, cambio de contraseña y bloqueo de login (mensaje "Demasiados intentos fallidos"), alta, restablecimiento
+  y baja de usuarios, y el rechazo de una conexión de Mercado Pago con una cuenta que no es la del cliente.
+- **Sin probar:** conexión de Mercado Pago con la cuenta correcta (cookie atada al navegador) y confirmación de cuenta. El botón de confirmar solo
+  aparece si Mercado Pago no informa el documento. El cliente piloto (Navajas) quedó **sin Mercado Pago conectado** tras la prueba; hay que
+  pedirle que abra el enlace de la tarjeta en su ficha. Tampoco se probó en pantalla lo que ve un usuario con rol `cliente`.
+- **Decisiones:** el rol `colaborador` se pospone; la app Android/iOS queda a largo plazo (primero web instalable); la autogestión abierta
+  no está en el alcance.
+- Estimación del MVP, dominio propio y demás en `docs/plan.md` (sección "Estimación del MVP" y tabla de decisiones).
 
 ## Cómo correr en local
 
