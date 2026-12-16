@@ -104,7 +104,7 @@ async function validarNotaDeCredito(db: Db, clienteId: number, asociadoId: numbe
     throw new Error(
       disponible <= 0
         ? 'Esa factura ya está anulada por completo con otras notas de crédito'
-        : `La nota de crédito supera lo que queda por anular de esa factura (${disponible.toLocaleString('es-AR', { minimumFractionDigits: 2 })})`,
+        : `La nota de crédito supera lo que queda por anular de esa factura ($${disponible.toLocaleString('es-AR', { minimumFractionDigits: 2 })})`,
     );
   }
 }

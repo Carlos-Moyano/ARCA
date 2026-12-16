@@ -1,15 +1,22 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { crear, type Db } from '../lib/db/index';
-import { usuarios } from '../lib/db/schema';
+import { conexionesMp, usuarios } from '../lib/db/schema';
+import { eq } from 'drizzle-orm';
 import { crearCliente } from '../lib/clientes';
 import {
   avisarCaidas,
+  completarConexion,
   conectar,
   conexionDe,
   configMp,
+  confirmarCuenta,
+  cuentaVerificada,
   documentoCorresponde,
   firmarEstado,
+  firmarSesionOAuth,
+  iniciarConexion,
   leerEstado,
+  leerSesionOAuth,
   revisarConexiones,
   tokenDe,
   urlDeAutorizacion,
@@ -130,5 +137,91 @@ describe('exploración de movimientos', () => {
       ['entrante', 2, 200],
       ['interno', 1, 50],
     ]);
+  });
+});
+
+describe('autorización atada al navegador', () => {
+  const enlace = () => firmarEstado(clienteId, config.secreto);
+
+  it('el enlace de 7 días solo sirve para iniciar: lo que viaja a Mercado Pago es otro código, de corta vida', async () => {
+    const { url, nonce } = await iniciarConexion(db, config, enlace());
+    const estado = new URL(url).searchParams.get('state')!;
+    expect(estado).not.toBe(enlace());
+    expect(leerSesionOAuth(estado, config.secreto)).toEqual({ clienteId, nonce });
+    // Ninguno de los dos códigos vale como el otro.
+    expect(leerSesionOAuth(enlace(), config.secreto)).toBeNull();
+    expect(leerEstado(estado, config.secreto)).toBeNull();
+    // Vive 30 minutos.
+    expect(leerSesionOAuth(estado, config.secreto, new Date(Date.now() + 31 * 60_000))).toBeNull();
+    expect(leerSesionOAuth(estado.replace(/^\d+\./, '99.'), config.secreto)).toBeNull();
+  });
+
+  it('solo conecta si el navegador de la vuelta es el que inició', async () => {
+    const { url, nonce } = await iniciarConexion(db, config, enlace());
+    const estado = new URL(url).searchParams.get('state')!;
+    const mp = mercadoPago({ documento: '39861670' });
+    const vuelta = (nonceDelNavegador: string | undefined, e = estado) =>
+      completarConexion(db, config, { estado: e, codigo: 'abc', nonceDelNavegador }, mp.pedir);
+
+    // Alguien que recibió el enlace de otro: no tiene la cookie.
+    await expect(vuelta(undefined)).rejects.toThrow('mismo navegador');
+    await expect(vuelta('otro-codigo-cualquiera')).rejects.toThrow('mismo navegador');
+    await expect(vuelta(nonce, 'basura')).rejects.toThrow('venció');
+    expect(await conexionDe(db, clienteId)).toBeNull();
+    expect(mp.pedidos).toEqual([]); // ni siquiera se le pidió nada a Mercado Pago
+
+    await expect(vuelta(nonce)).resolves.toEqual({ clienteId });
+    expect(await conexionDe(db, clienteId)).toMatchObject({ estado: 'ok' });
+  });
+
+  it('una cuenta ya conectada no se pisa: ni se inicia otra autorización ni se acepta la vuelta', async () => {
+    await conectar(db, config, { clienteId, codigo: 'abc' }, mercadoPago({ documento: '39861670' }).pedir);
+    await expect(iniciarConexion(db, config, enlace())).rejects.toThrow('ya está conectada');
+    const estado = firmarSesionOAuth(clienteId, 'n', config.secreto);
+    await expect(completarConexion(db, config, { estado, codigo: 'x', nonceDelNavegador: 'n' }, mercadoPago().pedir)).rejects.toThrow('ya está conectada');
+    expect(tokenDe((await conexionDe(db, clienteId))!, config)).toBe('token-1');
+  });
+
+  it('una conexión caída sí se puede volver a conectar', async () => {
+    await conectar(db, config, { clienteId, codigo: 'abc' }, mercadoPago({ documento: '39861670' }).pedir);
+    await db.update(conexionesMp).set({ estado: 'caida' });
+    await expect(iniciarConexion(db, config, enlace())).resolves.toBeTruthy();
+    await conectar(db, config, { clienteId, codigo: 'def' }, mercadoPago({ documento: '39861670' }).pedir);
+    expect((await conexionDe(db, clienteId))!.estado).toBe('ok');
+  });
+});
+
+describe('cuenta confirmada', () => {
+  it('con documento informado queda verificada sola; sin documento hace falta que el contador la confirme', async () => {
+    await conectar(db, config, { clienteId, codigo: 'abc' }, mercadoPago({ documento: '39861670' }).pedir);
+    expect(cuentaVerificada((await conexionDe(db, clienteId))!)).toBe(true);
+
+    await db.delete(conexionesMp).where(eq(conexionesMp.clienteId, clienteId));
+    await conectar(db, config, { clienteId, codigo: 'abc' }, mercadoPago().pedir);
+    expect(cuentaVerificada((await conexionDe(db, clienteId))!)).toBe(false);
+    await confirmarCuenta(db, clienteId, null);
+    expect(cuentaVerificada((await conexionDe(db, clienteId))!)).toBe(true);
+  });
+
+  it('reconectar otra cuenta sin documento vuelve a pedir la confirmación', async () => {
+    await conectar(db, config, { clienteId, codigo: 'abc' }, mercadoPago().pedir);
+    await confirmarCuenta(db, clienteId, null);
+    await db.delete(conexionesMp).where(eq(conexionesMp.clienteId, clienteId));
+    await conectar(db, config, { clienteId, codigo: 'abc' }, mercadoPago().pedir);
+    expect(cuentaVerificada((await conexionDe(db, clienteId))!)).toBe(false);
+  });
+
+  it('confirmar sin conexión falla', async () => {
+    await expect(confirmarCuenta(db, clienteId, null)).rejects.toThrow('no tiene Mercado Pago');
+  });
+});
+
+describe('cambió o falta APP_SECRET', () => {
+  it('no se da por caída una conexión que no se puede leer, ni aunque haya vencido', async () => {
+    await conectar(db, config, { clienteId, codigo: 'abc' }, mercadoPago({ documento: '39861670' }).pedir);
+    const otra = { ...config, secreto: 'otra-clave-de-la-app-distinta' };
+    const r = await revisarConexiones(db, otra, mercadoPago().pedir, new Date(Date.now() + 200 * DIA));
+    expect(r).toMatchObject({ revisadas: 1, caidas: 0, sinRespuesta: 1 });
+    expect((await conexionDe(db, clienteId))!.estado).toBe('ok');
   });
 });

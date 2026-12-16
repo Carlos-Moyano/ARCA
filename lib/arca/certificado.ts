@@ -60,8 +60,11 @@ export function clavePrivadaPem(guardado: CertificadoGuardado, secreto: string):
   return descifrar(guardado.claveCifrada, secreto);
 }
 
+/** No se pudo cifrar o descifrar: falta o cambió APP_SECRET, o el dato está dañado. No es una negativa de ARCA ni de Mercado Pago. */
+export class ErrorDeCifrado extends Error {}
+
 function derivar(secreto: string, sal: Buffer) {
-  if (!secreto || secreto.length < 16) throw new Error('APP_SECRET tiene que tener al menos 16 caracteres');
+  if (!secreto || secreto.length < 16) throw new ErrorDeCifrado('APP_SECRET tiene que tener al menos 16 caracteres');
   return scryptSync(secreto, sal, 32);
 }
 
@@ -75,8 +78,13 @@ export function cifrar(texto: string, secreto: string): string {
 
 export function descifrar(cifrado: string, secreto: string): string {
   const [v, sal, iv, tag, datos] = cifrado.split('.');
-  if (v !== 'v1' || !sal || !iv || !tag || !datos) throw new Error('Formato de clave cifrada inválido');
-  const d = createDecipheriv('aes-256-gcm', derivar(secreto, Buffer.from(sal, 'base64')), Buffer.from(iv, 'base64'));
-  d.setAuthTag(Buffer.from(tag, 'base64'));
-  return Buffer.concat([d.update(Buffer.from(datos, 'base64')), d.final()]).toString('utf8');
+  if (v !== 'v1' || !sal || !iv || !tag || !datos) throw new ErrorDeCifrado('Formato de clave cifrada inválido');
+  try {
+    const d = createDecipheriv('aes-256-gcm', derivar(secreto, Buffer.from(sal, 'base64')), Buffer.from(iv, 'base64'));
+    d.setAuthTag(Buffer.from(tag, 'base64'));
+    return Buffer.concat([d.update(Buffer.from(datos, 'base64')), d.final()]).toString('utf8');
+  } catch (e) {
+    if (e instanceof ErrorDeCifrado) throw e;
+    throw new ErrorDeCifrado('No se pudo descifrar: puede que haya cambiado APP_SECRET');
+  }
 }

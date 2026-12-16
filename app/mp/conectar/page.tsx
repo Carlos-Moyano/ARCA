@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { obtenerDb } from '../../../lib/db/index';
 import { clientes } from '../../../lib/db/schema';
-import { configMp, leerEstado, urlDeAutorizacion } from '../../../lib/mercadopago/conexion';
+import { configMp, conexionDe, leerEstado } from '../../../lib/mercadopago/conexion';
+import { iniciarConexionAccion } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,14 @@ export default async function ConectarMercadoPago({ searchParams }: { searchPara
       </div>
     );
   }
+  if ((await conexionDe(db, cliente.id))?.estado === 'ok') {
+    return (
+      <div className="tarjeta">
+        <h1>Ya está conectada</h1>
+        <p>La cuenta de Mercado Pago de {cliente.nombre} ya está conectada. Si querés cambiarla, pedile al estudio que la desconecte primero.</p>
+      </div>
+    );
+  }
   return (
     <>
       <h1>Conectar Mercado Pago</h1>
@@ -30,9 +39,9 @@ export default async function ConectarMercadoPago({ searchParams }: { searchPara
           facturas. La app no mueve plata ni ve tu contraseña, y podés quitar el permiso cuando quieras.
         </p>
         <p>Entrá con la cuenta de Mercado Pago donde cobrás tus ventas.</p>
-        <p>
-          <a href={urlDeAutorizacion(config, t)}>Continuar en Mercado Pago →</a>
-        </p>
+        <form action={iniciarConexionAccion.bind(null, t)}>
+          <button type="submit">Continuar en Mercado Pago →</button>
+        </form>
       </div>
     </>
   );

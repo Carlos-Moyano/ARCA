@@ -99,6 +99,13 @@
       "when": 1797390253612,
       "tag": "0013_bloqueos_e_indices",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797392100158,
+      "tag": "0014_seguridad_de_acceso",
+      "breakpoints": true
     }
   ]
 }

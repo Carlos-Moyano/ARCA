@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ConexionMp } from '../../../lib/db/schema';
-import { configMp, firmarEstado, DIAS_DEL_ENLACE } from '../../../lib/mercadopago/conexion';
-import { desconectarMpAccion } from './mercadopago/acciones';
+import { configMp, cuentaVerificada, firmarEstado, DIAS_DEL_ENLACE } from '../../../lib/mercadopago/conexion';
+import { confirmarCuentaMpAccion, desconectarMpAccion } from './mercadopago/acciones';
 
 export function TarjetaMercadoPago({ clienteId, conexion, estudio, sinConfirmar = 0 }: { clienteId: number; conexion: ConexionMp | null; estudio: boolean; sinConfirmar?: number }) {
   const config = configMp();
@@ -26,7 +26,10 @@ export function TarjetaMercadoPago({ clienteId, conexion, estudio, sinConfirmar 
       {conexion && (
         <p className="suave">
           Cuenta {conexion.nickname ?? conexion.mpUserId}
-          {!conexion.documentoVerificado && ' · Mercado Pago no informó el documento: comprobá que sea la del cliente.'}
+          {!conexion.documentoVerificado &&
+            (conexion.cuentaConfirmada
+              ? ' · Mercado Pago no informó el documento; el contador confirmó que es la cuenta del cliente.'
+              : ' · Mercado Pago no informó el documento: comprobá que sea la del cliente. Sin esa confirmación no se emite nada desde sus cobros.')}
           {conexion.detalle && ` · ${conexion.detalle}`}
         </p>
       )}
@@ -49,6 +52,13 @@ export function TarjetaMercadoPago({ clienteId, conexion, estudio, sinConfirmar 
           </Link>
           {estudio && <Link href={`/clientes/${clienteId}/cobros`}>Ver cobros</Link>}
           {estudio && conectada && <Link href={`/clientes/${clienteId}/mercadopago`}>Probar lectura de movimientos</Link>}
+          {estudio && conexion && !cuentaVerificada(conexion) && (
+            <form action={confirmarCuentaMpAccion.bind(null, clienteId)}>
+              <button type="submit" className="secundario">
+                Confirmar que es la cuenta del cliente
+              </button>
+            </form>
+          )}
           <form action={desconectarMpAccion.bind(null, clienteId)}>
             <button type="submit" className="secundario">
               Desconectar

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { crear, type Db } from '../lib/db/index';
-import { bloqueos, clientes, comprobantes, facturasSimuladas, movimientos, reglasCobros, usuarios } from '../lib/db/schema';
+import { bloqueos, clientes, comprobantes, conexionesMp, facturasSimuladas, movimientos, reglasCobros, usuarios } from '../lib/db/schema';
+import { confirmarCuenta } from '../lib/mercadopago/conexion';
 import { crearCliente } from '../lib/clientes';
 import {
   ajustesDeCierre,
@@ -429,5 +430,40 @@ describe('factura por mail al comprador', () => {
     await cierreDiario(db, enviar, NOCHE);
     expect(await facturas()).toEqual([]);
     expect(await enviarFacturasPendientes(db, enviar, { pausaMs: 0 })).toEqual({ enviados: 0, fallidos: 0 });
+  });
+});
+
+describe('cuenta de Mercado Pago sin verificar', () => {
+  const conectarSinDocumento = () =>
+    db.insert(conexionesMp).values({
+      clienteId, mpUserId: '555', documentoVerificado: false, cuentaConfirmada: null,
+      tokenCifrado: 'x', refreshCifrado: 'x', vence: new Date(Date.now() + 86_400_000),
+    });
+
+  it('no se pasa a activo hasta que el contador confirme que la cuenta es del cliente', async () => {
+    await habilitarEmisionReal(db, true, null);
+    await conectarSinDocumento();
+    await expect(guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false }, null)).rejects.toThrow('confirmá');
+    await confirmarCuenta(db, clienteId, null);
+    await guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false }, null);
+    expect((await ajustesDeCierre(db, clienteId)).cierre).toBe('activo');
+  });
+
+  it('en simulación no hace falta; y si se desconfirma (otra cuenta), el cierre real no emite y avisa', async () => {
+    await habilitarEmisionReal(db, true, null);
+    await conectarSinDocumento();
+    await guardarCierre(db, clienteId, { cierre: 'simulacion', horaCierre: 21, facturaGlobal: false }, null);
+    await cobro('20261213', 1000);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ simuladas: 1, facturas: 0 });
+
+    // Se activó cuando la cuenta estaba confirmada y después se reconectó otra sin confirmar.
+    await confirmarCuenta(db, clienteId, null);
+    await db.update(movimientos).set({ simuladaId: null });
+    await guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false }, null);
+    await db.update(conexionesMp).set({ cuentaConfirmada: null });
+    const r = await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000));
+    expect(r).toMatchObject({ facturas: 0, conProblemas: 1 });
+    expect(await facturas()).toEqual([]);
+    expect(mails.at(-1)!.texto).toContain('No se emitió nada');
   });
 });

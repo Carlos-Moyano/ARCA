@@ -193,7 +193,7 @@ describe('nota de crédito manual: la factura que anula', () => {
   it('entre todas las notas no superan el importe de la factura; las rechazadas no cuentan', async () => {
     const { factura } = await cobroFacturado(0); // factura de $1.000
     const primera = await crearComprobante(db, nota(factura.id, 600), null);
-    await expect(crearComprobante(db, nota(factura.id, 500), null)).rejects.toThrow('queda por anular');
+    await expect(crearComprobante(db, nota(factura.id, 500), null)).rejects.toThrow('queda por anular de esa factura ($400,00)');
     await crearComprobante(db, nota(factura.id, 400), null);
     await expect(crearComprobante(db, nota(factura.id, 1), null)).rejects.toThrow('anulada por completo');
 

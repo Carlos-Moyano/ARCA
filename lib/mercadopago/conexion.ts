@@ -2,11 +2,11 @@
  * Conexión de la cuenta de Mercado Pago de cada cliente (OAuth). El cliente autoriza en Mercado
  * Pago y los permisos se guardan cifrados. Ver docs/mercadopago.md.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/index';
 import { clientes, conexionesMp, configuracion, usuarios, type ConexionMp } from '../db/schema';
-import { cifrar, descifrar } from '../arca/certificado';
+import { cifrar, descifrar, ErrorDeCifrado } from '../arca/certificado';
 import { fechaArca } from '../arca/wsfe';
 import { registrar } from '../auditoria';
 import { pedirJson, ErrorHttp } from '../http';
@@ -61,6 +61,58 @@ export function leerEstado(estado: string, secreto: string, ahora = new Date()):
   return Number(vence) > ahora.getTime() ? Number(id) : null;
 }
 
+// --- Autorización atada al navegador: el enlace de 7 días solo lleva a iniciar; lo que viaja a Mercado Pago es otro `state`,
+// de corta vida, con un código al azar que además queda en una cookie de ese navegador. Sin esa cookie, la vuelta no conecta nada.
+
+export const MINUTOS_DE_LA_AUTORIZACION = 30;
+export const COOKIE_AUTORIZACION = 'mp_oauth';
+
+const firmaOAuth = (datos: string, secreto: string) => createHmac('sha256', secreto).update(`mp-oauth.${datos}`).digest('base64url');
+
+export function firmarSesionOAuth(clienteId: number, nonce: string, secreto: string, ahora = new Date()): string {
+  const datos = `${clienteId}.${ahora.getTime() + MINUTOS_DE_LA_AUTORIZACION * 60_000}.${nonce}`;
+  return `${datos}.${firmaOAuth(datos, secreto)}`;
+}
+
+export function leerSesionOAuth(estado: string, secreto: string, ahora = new Date()): { clienteId: number; nonce: string } | null {
+  const [id, vence, nonce, recibida] = estado.split('.');
+  if (!id || !vence || !nonce || !recibida) return null;
+  const esperada = Buffer.from(firmaOAuth(`${id}.${vence}.${nonce}`, secreto));
+  const otra = Buffer.from(recibida);
+  if (esperada.length !== otra.length || !timingSafeEqual(esperada, otra)) return null;
+  return Number(vence) > ahora.getTime() ? { clienteId: Number(id), nonce } : null;
+}
+
+/** Del enlace del cliente a la dirección de autorización de Mercado Pago, más el código que tiene que quedar en su navegador. */
+export async function iniciarConexion(db: Db, config: ConfigMp, enlace: string, ahora = new Date()): Promise<{ url: string; nonce: string }> {
+  const clienteId = leerEstado(enlace, config.secreto, ahora);
+  if (clienteId === null) throw new Error('El enlace venció. Pedí uno nuevo al estudio.');
+  if ((await conexionDe(db, clienteId))?.estado === 'ok') throw new Error(YA_CONECTADA);
+  const nonce = randomBytes(16).toString('base64url');
+  return { url: urlDeAutorizacion(config, firmarSesionOAuth(clienteId, nonce, config.secreto, ahora)), nonce };
+}
+
+const YA_CONECTADA = 'Esa cuenta ya está conectada. Para conectar otra, el estudio tiene que desconectar la actual primero.';
+
+/** La vuelta de Mercado Pago: solo conecta si el navegador es el mismo que inició la autorización. */
+export async function completarConexion(
+  db: Db,
+  config: ConfigMp,
+  { estado, codigo, nonceDelNavegador }: { estado: string; codigo: string; nonceDelNavegador: string | undefined },
+  pedir: PedirMp = pedirJson,
+  ahora = new Date(),
+): Promise<{ clienteId: number }> {
+  const sesion = leerSesionOAuth(estado, config.secreto, ahora);
+  if (!sesion) throw new Error('La autorización venció. Volvé a abrir el enlace del estudio.');
+  const esperado = Buffer.from(sesion.nonce);
+  const recibido = Buffer.from(nonceDelNavegador ?? '');
+  if (esperado.length !== recibido.length || !timingSafeEqual(esperado, recibido)) {
+    throw new Error('Tenés que autorizar desde el mismo navegador donde abriste el enlace. Volvé a abrirlo.');
+  }
+  await conectar(db, config, { clienteId: sesion.clienteId, codigo }, pedir, ahora);
+  return { clienteId: sesion.clienteId };
+}
+
 export function urlDeAutorizacion(config: ConfigMp, estado: string): string {
   const params = new URLSearchParams({
     client_id: config.clientId,
@@ -103,6 +155,8 @@ export async function conectar(
 ): Promise<ConexionMp> {
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
   if (!cliente) throw new Error('Cliente inexistente');
+  // Una conexión viva no se pisa con otra cuenta: primero se desconecta.
+  if ((await conexionDe(db, clienteId))?.estado === 'ok') throw new Error(YA_CONECTADA);
   const t = await pedir<RespuestaToken>(`${API}/oauth/token`, {
     method: 'POST',
     body: {
@@ -128,6 +182,8 @@ export async function conectar(
     mpUserId: String(t.user_id),
     nickname: cuenta.nickname ?? null,
     documentoVerificado: Boolean(documento),
+    // Si Mercado Pago no informó el documento, la cuenta queda sin confirmar hasta que el contador la confirme.
+    cuentaConfirmada: documento ? ahora : null,
     tokenCifrado: cifrar(t.access_token, config.secreto),
     refreshCifrado: cifrar(t.refresh_token, config.secreto),
     vence: new Date(ahora.getTime() + t.expires_in * 1000),
@@ -148,6 +204,16 @@ export async function conectar(
 export async function conexionDe(db: Db, clienteId: number): Promise<ConexionMp | null> {
   const [fila] = await db.select().from(conexionesMp).where(eq(conexionesMp.clienteId, clienteId));
   return fila ?? null;
+}
+
+/** La cuenta conectada es del cliente: Mercado Pago informó su documento, o el contador lo confirmó. */
+export const cuentaVerificada = (c: Pick<ConexionMp, 'documentoVerificado' | 'cuentaConfirmada'>) => c.documentoVerificado || c.cuentaConfirmada !== null;
+
+/** El contador confirma que la cuenta de Mercado Pago conectada es del cliente (cuando Mercado Pago no informó el documento). */
+export async function confirmarCuenta(db: Db, clienteId: number, usuarioId: number | null) {
+  const [fila] = await db.update(conexionesMp).set({ cuentaConfirmada: new Date() }).where(eq(conexionesMp.clienteId, clienteId)).returning();
+  if (!fila) throw new Error('El cliente no tiene Mercado Pago conectado');
+  await registrar(db, { usuarioId, accion: 'mp.cuenta_confirmada', entidad: 'cliente', entidadId: clienteId, detalle: { mpUserId: fila.mpUserId } });
 }
 
 export async function desconectar(db: Db, clienteId: number, usuarioId: number | null) {
@@ -206,6 +272,13 @@ export async function revisarConexiones(db: Db, config: ConfigMp, pedir: PedirMp
         resultado.renovadas++;
       }
     } catch (e) {
+      // Si falta o cambió APP_SECRET no se puede leer el permiso, pero eso no quiere decir que Mercado Pago lo haya quitado:
+      // no se lo marca como caído (el cliente tendría que reconectar sin necesidad).
+      if (e instanceof ErrorDeCifrado) {
+        resultado.sinRespuesta++;
+        console.error(`No se pudo leer el permiso de Mercado Pago del cliente ${c.clienteId}: ${e.message}`);
+        continue;
+      }
       if (!esNegativa(e) && c.vence > ahora) {
         resultado.sinRespuesta++;
         continue;

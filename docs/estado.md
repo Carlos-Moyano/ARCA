@@ -103,6 +103,29 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 - Pendiente: bloque 2 (contraseña inicial en la URL, login sin límite de intentos, OAuth de Mercado Pago, cabeceras) y bloque 3
   (devoluciones rechazadas y contracargos, límites de memoria del zip, TLS, pruebas de autorización).
 
+## Auditoría de código: bloque 2 (accesos, OAuth y cabeceras)
+
+- **H-06, contraseñas:** la contraseña inicial ya no viaja en la dirección de la página: se muestra en la respuesta, una sola vez. Al crear
+  un usuario o restablecerle la contraseña, tiene que cambiarla antes de usar la app (página **Mi cuenta**, `/cuenta`). El contador puede
+  restablecer contraseñas y dar de baja o de alta usuarios (no al último contador ni a uno mismo); la baja y el restablecimiento cierran
+  sus sesiones. Cambiar la propia contraseña cierra las otras sesiones. Mínimo 10 caracteres.
+- **H-10, login:** 10 fallos en 15 minutos bloquean esa cuenta por 15 minutos, aunque la clave sea la correcta (`lib/limite.ts`, tabla
+  `intentos_login`). Es **por email y no por IP**: detrás del proxy del hosting no hay una IP de cliente confiable. A cambio, quien insista puede
+  dejar a una cuenta sin entrar por tandas; queda en la auditoría (`login.bloqueado`). Los inicios correctos también quedan auditados
+  (`login.ok`). El cron borra sesiones vencidas e intentos viejos. "Reintentar cola" y emitir procesan solo la cola de ese cliente.
+- **H-09, Mercado Pago:** el enlace de 7 días ahora solo lleva a un botón; recién ahí se deja un código en una cookie del navegador y se
+  manda a autorizar con un `state` de 30 minutos. La vuelta solo conecta si la cookie coincide. Una cuenta ya conectada no se pisa
+  (primero se desconecta); una caída sí se puede reconectar. Si Mercado Pago no informa el documento, el contador tiene que **confirmar que
+  la cuenta es del cliente** (ficha del cliente) antes de pasar a activo, y el cierre real no emite mientras no esté confirmada.
+- **H-14:** cabeceras de seguridad (`Referrer-Policy: no-referrer`, `nosniff`, `X-Frame-Options: DENY`, HSTS, `Permissions-Policy`); sin
+  `Content-Security-Policy` por ahora (Next inserta scripts propios y pide nonces). El ambiente del certificado de ARCA se elige
+  explícitamente (ya no hay valor por defecto). Con un certificado guardado y sin `APP_SECRET` no se vuelve a las variables de entorno.
+  Si cambia `APP_SECRET`, las conexiones de Mercado Pago ilegibles no se marcan como caídas. El PDF de una nota de crédito se llama así.
+- **Informe inexacto:** el informe dice que no se valida el largo de `APP_SECRET`; sí se valida (16 caracteres como mínimo, `derivar` en
+  `lib/arca/certificado.ts`).
+- **Sin tocar, decisión pendiente:** qué puede hacer el rol `colaborador` (hoy casi todo menos la configuración).
+- Migración `0014`.
+
 ## Cómo correr en local
 
 ```bash

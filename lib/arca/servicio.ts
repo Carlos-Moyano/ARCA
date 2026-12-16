@@ -36,6 +36,11 @@ export async function certificadoGuardado(db: Db): Promise<CertificadoGuardado |
  */
 export async function configArca(db: Db): Promise<ConfigArca | null> {
   const guardado = await certificadoGuardado(db);
+  // Con certificado guardado y sin APP_SECRET no se vuelve a las variables de entorno: podrían ser de otro ambiente.
+  if (guardado?.certificadoPem && !process.env.APP_SECRET) {
+    console.error('Hay un certificado de ARCA guardado pero falta APP_SECRET: no se puede usar');
+    return null;
+  }
   if (guardado?.certificadoPem && process.env.APP_SECRET) {
     return {
       ambiente: guardado.ambiente,

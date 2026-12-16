@@ -103,7 +103,8 @@ export async function emitirAccion(clienteId: number, form: FormData) {
   } catch (e) {
     volver(`/clientes/${clienteId}`, 'error', mensajeDe(e));
   }
-  const r = await procesarCola(db, wsfe);
+  // Solo la cola de este cliente: cada uno procesa lo suyo, y el resto lo hace el cron.
+  const r = await procesarCola(db, wsfe, 50, clienteId);
   let envio = '';
   if (nuevo.receptorEmail) {
     const enviar = enviadorDeMail();
@@ -164,7 +165,7 @@ export async function reintentarColaAccion(clienteId: number) {
   const db = await obtenerDb();
   const wsfe = await wsfeDeLaApp(db);
   if (!wsfe) volver(`/clientes/${clienteId}`, 'error', SIN_ARCA);
-  const r = await procesarCola(db, wsfe);
+  const r = await procesarCola(db, wsfe, 50, clienteId);
   if (r.ocupada) volver(`/clientes/${clienteId}`, 'ok', 'Ya hay una pasada de la cola en marcha: probá de nuevo en unos minutos.');
   volver(`/clientes/${clienteId}`, 'ok', `Cola procesada: ${r.emitidos} emitidos, ${r.recuperados} recuperados, ${r.rechazados} rechazados, ${r.conError} con error.`);
 }

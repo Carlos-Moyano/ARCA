@@ -21,6 +21,12 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - En la ficha del cliente, copiar el **enlace** de la tarjeta Mercado Pago y mandárselo. Vale 7 días.
 - No abrirlo en un navegador con otra cuenta de Mercado Pago iniciada: se conectaría esa. La app rechaza una cuenta a
   nombre de otro documento, cuando Mercado Pago lo informa.
+- El enlace lleva a una página con un botón **Continuar en Mercado Pago**: al apretarlo se deja un código en ese navegador y se
+  manda a autorizar. La vuelta solo conecta si es el mismo navegador y dentro de 30 minutos; abrir el enlace en otra parte o
+  reenviarlo no sirve para conectar otra cuenta.
+- Una cuenta **ya conectada no se pisa**: para conectar otra hay que desconectar primero (una conexión caída sí se reconecta).
+- Si Mercado Pago no informa el documento de la cuenta, la ficha muestra **Confirmar que es la cuenta del cliente** (solo el contador).
+  Sin esa confirmación no se puede pasar el cierre a activo, y si ya estaba activo y se reconectó otra cuenta, no emite.
 - Los usuarios con rol cliente también ven el botón **Conectar** al entrar.
 - Ya conectada, **Probar lectura de movimientos** muestra los últimos 30 días agrupados por tipo, sin guardar nada.
 

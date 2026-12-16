@@ -17,6 +17,8 @@ export async function usuarioActual(): Promise<Usuario | null> {
 export async function exigirUsuario(roles?: Usuario['rol'][]): Promise<Usuario> {
   const u = await usuarioActual();
   if (!u) redirect('/login');
+  // Una contraseña que le generó otra persona se cambia antes de usar la app.
+  if (u.cambiarClave) redirect('/cuenta');
   if (roles && !roles.includes(u.rol)) redirect(u.rol === 'cliente' && u.clienteId ? `/clientes/${u.clienteId}` : '/');
   return u;
 }

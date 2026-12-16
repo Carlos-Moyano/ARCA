@@ -25,6 +25,8 @@ export const usuarios = pgTable('usuarios', {
   /** Solo para rol "cliente": a qué cliente pertenece. */
   clienteId: integer('cliente_id').references(() => clientes.id),
   hashClave: text('hash_clave').notNull(),
+  /** La contraseña la eligió otra persona (alta o restablecimiento): hay que cambiarla antes de usar la app. */
+  cambiarClave: boolean('cambiar_clave').notNull().default(false),
   activo: boolean('activo').notNull().default(true),
   creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -36,6 +38,15 @@ export const sesiones = pgTable('sesiones', {
     .notNull()
     .references(() => usuarios.id, { onDelete: 'cascade' }),
   expira: timestamp('expira', { withTimezone: true }).notNull(),
+});
+
+/** Fallos de inicio de sesión por email, para frenar los intentos de adivinar una contraseña. */
+export const intentosLogin = pgTable('intentos_login', {
+  clave: text('clave').primaryKey(),
+  fallos: integer('fallos').notNull(),
+  /** Desde cuándo se cuentan los fallos de esta ventana. */
+  desde: timestamp('desde', { withTimezone: true }).notNull(),
+  bloqueadoHasta: timestamp('bloqueado_hasta', { withTimezone: true }),
 });
 
 export const ESTADOS_DELEGACION = ['pendiente', 'ok', 'error'] as const;
@@ -196,6 +207,8 @@ export const conexionesMp = pgTable('conexiones_mp', {
   nickname: text('nickname'),
   /** false si Mercado Pago no informó el documento de la cuenta. */
   documentoVerificado: boolean('documento_verificado').notNull(),
+  /** Cuándo el contador confirmó que la cuenta es del cliente (si Mercado Pago no informó el documento). */
+  cuentaConfirmada: timestamp('cuenta_confirmada', { withTimezone: true }),
   tokenCifrado: text('token_cifrado').notNull(),
   refreshCifrado: text('refresh_cifrado').notNull(),
   vence: timestamp('vence', { withTimezone: true }).notNull(),

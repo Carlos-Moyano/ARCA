@@ -228,6 +228,15 @@ describe('cola de emisión: superposición', () => {
     expect((await db.select().from(comprobantes).orderBy(comprobantes.id)).map((c) => [c.numero, c.fecha])).toEqual([[1, '20261213'], [2, '20261214']]);
   });
 
+  it('con un cliente indicado, la pasada procesa solo la cola de ese cliente', async () => {
+    const otro = (await crearCliente(db, { cuit: '20111111112', nombre: 'Otro cliente', puntoVenta: 3 }, null)).id;
+    await crearComprobante(db, factura(100), null);
+    await crearComprobante(db, { ...factura(200), clienteId: otro }, null);
+    expect(await procesarCola(db, arca, 50, otro)).toMatchObject({ emitidos: 1 });
+    const filas = await db.select().from(comprobantes).orderBy(comprobantes.id);
+    expect(filas.map((f) => [f.clienteId, f.estado])).toEqual([[clienteId, 'pendiente'], [otro, 'emitido']]);
+  });
+
   it('otro cliente no queda frenado por el error de uno', async () => {
     const otro = (await crearCliente(db, { cuit: '20111111112', nombre: 'Otro cliente', puntoVenta: 3 }, null)).id;
     await crearComprobante(db, { ...factura(100) }, null);

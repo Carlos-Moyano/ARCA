@@ -32,15 +32,15 @@ export interface ResumenProceso {
  *   si no existe, se libera y se vuelve a intentar con un número nuevo.
  * - Así nunca se pide CAE dos veces para la misma venta ni se duplican números.
  */
-export async function procesarCola(db: Db, wsfe: ServicioFacturacion, limite = 50): Promise<ResumenProceso> {
+export async function procesarCola(db: Db, wsfe: ServicioFacturacion, limite = 50, clienteId?: number): Promise<ResumenProceso> {
   // Una sola pasada a la vez: dos pedidos simultáneos a ARCA sobre el mismo punto de venta repiten números o CAE.
-  const r = await conBloqueo(db, 'cola-de-emision', DIEZ_MINUTOS, () => pasadaDeLaCola(db, wsfe, limite));
+  const r = await conBloqueo(db, 'cola-de-emision', DIEZ_MINUTOS, () => pasadaDeLaCola(db, wsfe, limite, clienteId));
   return r.ocupado ? { emitidos: 0, rechazados: 0, conError: 0, recuperados: 0, ocupada: true } : r.valor;
 }
 
 const DIEZ_MINUTOS = 10 * 60_000;
 
-async function pasadaDeLaCola(db: Db, wsfe: ServicioFacturacion, limite: number): Promise<ResumenProceso> {
+async function pasadaDeLaCola(db: Db, wsfe: ServicioFacturacion, limite: number, clienteId?: number): Promise<ResumenProceso> {
   const resumen: ResumenProceso = { emitidos: 0, rechazados: 0, conError: 0, recuperados: 0 };
   const vencido = new Date(Date.now() - EMITIENDO_VENCIDO_MS);
 
@@ -49,10 +49,13 @@ async function pasadaDeLaCola(db: Db, wsfe: ServicioFacturacion, limite: number)
     .from(comprobantes)
     .innerJoin(clientes, eq(clientes.id, comprobantes.clienteId))
     .where(
-      or(
-        eq(comprobantes.estado, 'pendiente'),
-        and(eq(comprobantes.estado, 'error'), lt(comprobantes.intentos, MAX_INTENTOS)),
-        and(eq(comprobantes.estado, 'emitiendo'), lt(comprobantes.ultimoIntento, vencido)),
+      and(
+        clienteId === undefined ? undefined : eq(comprobantes.clienteId, clienteId),
+        or(
+          eq(comprobantes.estado, 'pendiente'),
+          and(eq(comprobantes.estado, 'error'), lt(comprobantes.intentos, MAX_INTENTOS)),
+          and(eq(comprobantes.estado, 'emitiendo'), lt(comprobantes.ultimoIntento, vencido)),
+        ),
       ),
     )
     .orderBy(asc(comprobantes.id))

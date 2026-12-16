@@ -4,6 +4,8 @@ import { clientes, comprobantes } from '../../../../lib/db/schema';
 import { usuarioActual } from '../../../../lib/web/sesion';
 import { generarPdf, numeroCompleto } from '../../../../lib/facturacion/pdf';
 
+const NOMBRES: Record<number, string> = { 11: 'Factura-C', 12: 'Nota-de-debito-C', 13: 'Nota-de-credito-C' };
+
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const usuario = await usuarioActual();
   if (!usuario) return new Response('No autorizado', { status: 401 });
@@ -20,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     return new Response(Buffer.from(pdf), {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="Factura-C-${numeroCompleto(fila.c)}.pdf"`,
+        'Content-Disposition': `inline; filename="${NOMBRES[fila.c.tipo] ?? 'Comprobante'}-${numeroCompleto(fila.c)}.pdf"`,
       },
     });
   } catch (e) {

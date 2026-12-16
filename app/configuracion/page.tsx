@@ -7,19 +7,20 @@ import { formatearCuit } from '../../lib/cuit';
 import { Aviso } from '../componentes';
 import {
   cargarCertificadoAccion,
-  crearUsuarioAccion,
+  cambiarActivoAccion,
   generarPedidoAccion,
   guardarLimiteAccion,
   habilitarEmisionRealAccion,
   probarMailAccion,
 } from './acciones';
 import { emisionRealHabilitada } from '../../lib/mercadopago/cierre';
+import { FormularioNuevoUsuario, RestablecerClave } from './usuarios';
 import { enviadorDeMail } from '../../lib/mail';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Configuracion({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
-  await exigirUsuario(['contador']);
+  const yo = await exigirUsuario(['contador']);
   const { ok, error } = await searchParams;
   const db = await obtenerDb();
   const [limite, listaUsuarios, listaClientes] = await Promise.all([
@@ -78,7 +79,8 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
               <div className="grilla">
                 <label>
                   Ambiente
-                  <select name="ambiente" defaultValue="produccion">
+                  <select name="ambiente" defaultValue="" required>
+                    <option value="">Elegí el ambiente…</option>
                     <option value="produccion">Producción (facturas reales)</option>
                     <option value="homologacion">Homologación (pruebas)</option>
                   </select>
@@ -159,6 +161,8 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
               <th>Nombre</th>
               <th>Email</th>
               <th>Rol</th>
+              <th>Estado</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -167,45 +171,25 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
                 <td>{u.nombre}</td>
                 <td>{u.email}</td>
                 <td>{u.rol}</td>
+                <td>{u.activo ? (u.cambiarClave ? 'Falta que cambie la contraseña' : 'Activo') : 'De baja'}</td>
+                <td>
+                  <div className="fila">
+                    {u.activo && <RestablecerClave usuarioId={u.id} />}
+                    {u.id !== yo.id && (
+                      <form action={cambiarActivoAccion.bind(null, u.id, !u.activo)}>
+                        <button type="submit" className="secundario">
+                          {u.activo ? 'Dar de baja' : 'Dar de alta'}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
         <h2 style={{ marginTop: 20 }}>Nuevo usuario</h2>
-        <form action={crearUsuarioAccion}>
-          <div className="grilla">
-            <label>
-              Nombre
-              <input name="nombre" required />
-            </label>
-            <label>
-              Email
-              <input name="email" type="email" required />
-            </label>
-            <label>
-              Rol
-              <select name="rol" defaultValue="cliente">
-                <option value="cliente">Cliente</option>
-                <option value="colaborador">Colaborador del estudio</option>
-                <option value="contador">Contador</option>
-              </select>
-            </label>
-            <label>
-              Cliente (solo para rol cliente)
-              <select name="clienteId" defaultValue="">
-                <option value="">-</option>
-                {listaClientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div style={{ marginTop: 16 }}>
-            <button type="submit">Crear y generar contraseña</button>
-          </div>
-        </form>
+        <FormularioNuevoUsuario clientes={listaClientes} />
       </section>
     </>
   );

@@ -15,6 +15,7 @@ import { MAX_INTENTOS } from '../facturacion/emision';
 import { crearComprobante, validarComprobante } from '../facturacion/nuevo-comprobante';
 import { fechaLegible } from '../facturacion/pdf';
 import type { EnviarMail } from '../mail';
+import { conexionDe, cuentaVerificada } from './conexion';
 import { devolucionesPendientes } from './devoluciones';
 import { TIPOS_DE_VENTA_INICIALES } from './reglas';
 import { CLAVE_EMISION_REAL, emisionRealHabilitada, habilitarEmisionReal } from './seguro';
@@ -96,6 +97,8 @@ export async function guardarCierre(
   if (ajustes.cierre === 'activo') {
     if (!(await emisionRealHabilitada(db))) throw new Error('La emisión real desde los cobros no está habilitada: en Configuración se habilita para todo el estudio');
     if (cliente.delegacionEstado !== 'ok') throw new Error('La delegación del cliente no está verificada');
+    const conexion = await conexionDe(db, clienteId);
+    if (conexion && !cuentaVerificada(conexion)) throw new Error(CUENTA_SIN_VERIFICAR);
   }
   const antes = await ajustesDeCierre(db, clienteId);
   let pendientes = { cobros: 0, importe: 0 };
@@ -194,6 +197,9 @@ async function facturar(db: Db, cliente: Cliente, dia: string, cobros: Movimient
   });
 }
 
+const CUENTA_SIN_VERIFICAR =
+  'Mercado Pago no informó el documento de la cuenta conectada: confirmá en la ficha del cliente que es la suya antes de emitir';
+
 const COBRO_YA_TOMADO = 'Otra corrida del cierre ya tomó alguno de estos cobros';
 
 /** Lo mismo con los mismos controles, pero solo deja anotado qué se habría emitido: no crea ningún comprobante. */
@@ -235,6 +241,16 @@ async function cerrarCliente(
     nov.lineas.push('No se pudo hacer el cierre: falta el punto de venta o la delegación no está verificada.');
     res.conProblemas++;
     return nov;
+  }
+
+  // Emitir de verdad solo con una cuenta que se sabe que es del cliente.
+  if (real) {
+    const conexion = await conexionDe(db, cliente.id);
+    if (conexion && !cuentaVerificada(conexion)) {
+      nov.lineas.push(`No se emitió nada: ${CUENTA_SIN_VERIFICAR.charAt(0).toLowerCase()}${CUENTA_SIN_VERIFICAR.slice(1)}.`);
+      res.conProblemas++;
+      return nov;
+    }
   }
 
   // 1. Lo confirmado como venta y todavía sin factura.

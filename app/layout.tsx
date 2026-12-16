@@ -32,7 +32,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
               )}
             </nav>
             <div className="usuario">
-              {usuario.nombre}
+              <Link href="/cuenta">{usuario.nombre}</Link>
               <form action={cerrarSesionAccion}>
                 <button className="secundario" type="submit">
                   Salir

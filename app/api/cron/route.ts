@@ -10,6 +10,8 @@ import { sincronizarPendientes } from '../../../lib/facturacion/sincronizacion';
 import { configMp, mantenimientoMp } from '../../../lib/mercadopago/conexion';
 import { importarClienteAhora, importarPendientes } from '../../../lib/mercadopago/movimientos';
 import { cierreDiario } from '../../../lib/mercadopago/cierre';
+import { limpiarSesionesVencidas } from '../../../lib/auth';
+import { limpiarIntentosViejos } from '../../../lib/limite';
 
 /**
  * Tareas periódicas. Lo llama el cron de Supabase (pg_cron + pg_net) cada pocos minutos con
@@ -23,6 +25,9 @@ export async function POST(req: Request) {
     return Response.json({ error: 'No autorizado' }, { status: 401 });
   }
   const db = await obtenerDb();
+  // Lo que ya no sirve de los accesos: sesiones vencidas e intentos fallidos viejos.
+  await limpiarSesionesVencidas(db);
+  await limpiarIntentosViejos(db);
   const wsfe = await wsfeDeLaApp(db);
   const enviar = enviadorDeMail();
   // Primero lo que viene de afuera, para que el cierre decida con datos frescos: las devoluciones y los permisos de Mercado
