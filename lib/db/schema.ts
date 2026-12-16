@@ -278,6 +278,8 @@ export const reglasCobros = pgTable('reglas_cobros', {
   modoDesde: timestamp('modo_desde', { withTimezone: true }),
   /** Hora de Argentina (0 a 23) desde la que se hace el cierre. */
   horaCierre: integer('hora_cierre').notNull().default(21),
+  /** Mandar cada factura al mail del comprador, cuando Mercado Pago lo informa. Solo en facturas por cobro, no en la global. */
+  enviarFactura: boolean('enviar_factura').notNull().default(false),
   /** Una sola factura por día con el total de lo confirmado, en vez de una por cobro. */
   facturaGlobal: boolean('factura_global').notNull().default(false),
   /** Último día (AAAAMMDD) en que se hizo el cierre. */

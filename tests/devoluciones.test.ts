@@ -97,6 +97,15 @@ describe('nota de crédito', () => {
     expect((await db.select().from(comprobantes).where(eq(comprobantes.tipo, 13))).map((c) => c.importe).sort()).toEqual(['200.00', '400.00']);
   });
 
+  it('la nota de crédito va al mismo mail al que se mandó la factura', async () => {
+    await habilitarEmisionReal(db, true, null);
+    const { factura, m } = await cobroFacturado(400);
+    await db.update(comprobantes).set({ receptorEmail: 'comprador@example.test' }).where(eq(comprobantes.id, factura.id));
+    await emitirNotaDeCredito(db, clienteId, m.id, null, AHORA);
+    const [nota] = await db.select().from(comprobantes).where(eq(comprobantes.tipo, 13));
+    expect(nota!.receptorEmail).toBe('comprador@example.test');
+  });
+
   it('no emite nada por una factura que solo era simulada', async () => {
     await habilitarEmisionReal(db, true, null);
     const [simulada] = await db.insert(facturasSimuladas).values({ clienteId, fecha: '20261213', importe: '700.00', cobros: 1 }).returning();

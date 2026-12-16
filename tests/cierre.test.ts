@@ -13,6 +13,7 @@ import {
   horaDeArgentina,
   ultimoDiaParaFacturar,
 } from '../lib/mercadopago/cierre';
+import { enviarFacturasPendientes } from '../lib/facturacion/envio';
 import type { Mail } from '../lib/mail';
 
 // 22:00 en Argentina del 14/12/2026.
@@ -282,5 +283,61 @@ describe('simulación del cierre', () => {
     expect(await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000))).toMatchObject({ facturas: 1, simuladas: 0 });
     expect((await facturas()).map((c) => [c.fecha, c.importe])).toEqual([['20261213', '1000.00']]);
     expect((await fila(a.id)).comprobanteId).not.toBeNull();
+  });
+});
+
+describe('factura por mail al comprador', () => {
+  const activarConMail = async (extra: Partial<Parameters<typeof guardarCierre>[2]> = {}) => {
+    await habilitarEmisionReal(db, true, null);
+    await guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false, enviarFactura: true, ...extra }, null);
+  };
+  const mailDe = async (mpId: string) => {
+    const [m] = await db.select().from(movimientos).where(eq(movimientos.mpId, mpId));
+    return (await db.select().from(comprobantes).where(eq(comprobantes.id, m!.comprobanteId!)))[0]!.receptorEmail;
+  };
+
+  it('toma el mail con el que pagó, y solo si es válido y hay un solo comprador', async () => {
+    await activarConMail();
+    await cobro('20261213', 1000, { pagadorEmail: 'comprador@example.test' }); // mp1
+    await cobro('20261213', 500, { pagadorEmail: 'esto-no-es-un-mail' }); // mp2
+    await cobro('20261213', 300, { tipo: 'cvu', pagadorEmail: null }); // mp3: no informa quién pagó
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ facturas: 3, conProblemas: 0 });
+    expect(await mailDe('mp1')).toBe('comprador@example.test');
+    expect(await mailDe('mp2')).toBeNull();
+    expect(await mailDe('mp3')).toBeNull();
+  });
+
+  it('no manda nada si el cliente no lo habilitó ni en la factura global', async () => {
+    await activarConMail({ enviarFactura: false });
+    await cobro('20261213', 1000, { pagadorEmail: 'comprador@example.test' });
+    await cierreDiario(db, enviar, NOCHE);
+    expect(await mailDe('mp1')).toBeNull();
+
+    await db.delete(movimientos);
+    await db.delete(comprobantes);
+    await db.update(reglasCobros).set({ ultimoCierre: null, enviarFactura: true, facturaGlobal: true });
+    await cobro('20261214', 1000, { pagadorEmail: 'otro@example.test' });
+    await cierreDiario(db, enviar, NOCHE);
+    expect(await mailDe('mp2')).toBeNull();
+  });
+
+  it('la factura emitida sale por mail al comprador con el PDF', async () => {
+    await activarConMail();
+    await cobro('20261213', 1000, { pagadorEmail: 'comprador@example.test' });
+    await cierreDiario(db, enviar, NOCHE);
+    await db.update(comprobantes).set({ estado: 'emitido', numero: 1, cae: '70000000000001', caeVencimiento: '20261223', emitido: new Date() });
+    mails = [];
+    expect(await enviarFacturasPendientes(db, enviar, { pausaMs: 0 })).toEqual({ enviados: 1, fallidos: 0 });
+    expect(mails[0]).toMatchObject({ para: 'comprador@example.test' });
+    expect(mails[0]!.asunto).toContain('Factura C');
+    expect(mails[0]!.adjuntos).toHaveLength(1);
+  });
+
+  it('en simulación no manda nada', async () => {
+    await guardarCierre(db, clienteId, { cierre: 'simulacion', horaCierre: 21, facturaGlobal: false, enviarFactura: true }, null);
+    await cobro('20261213', 1000, { pagadorEmail: 'comprador@example.test' });
+    await cierreDiario(db, enviar, NOCHE);
+    expect(await facturas()).toEqual([]);
+    expect(await enviarFacturasPendientes(db, enviar, { pausaMs: 0 })).toEqual({ enviados: 0, fallidos: 0 });
   });
 });

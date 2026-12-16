@@ -127,6 +127,14 @@ export default async function Reglas({
         <label style={{ display: "block" }}>
           <input type="checkbox" name="global" defaultChecked={cierre.facturaGlobal} /> Una sola factura por día con el total, en vez de una por cobro
         </label>
+        <label style={{ display: "block" }}>
+          <input type="checkbox" name="enviar" defaultChecked={cierre.enviarFactura} /> Mandar cada factura por mail al comprador, cuando
+          Mercado Pago informa su mail
+        </label>
+        <p className="suave">
+          Sale con la factura en PDF, a nombre del cliente. No se manda en la factura global ni en las transferencias bancarias
+          (Mercado Pago no dice quién las mandó). Si se devuelve el cobro, la nota de crédito va al mismo mail.
+        </p>
         {cierre.ultimoCierre && <p className="suave">Último cierre: {fechaLegible(cierre.ultimoCierre)}.</p>}
         <button type="submit">Guardar</button>
       </form>

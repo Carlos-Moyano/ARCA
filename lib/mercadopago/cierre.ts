@@ -4,6 +4,7 @@
  * En simulación hace todo igual pero sin emitir nada: deja registrado qué habría facturado. Emitir de verdad exige
  * además que el seguro general (CLAVE_EMISION_REAL) esté habilitado. Ver docs/mercadopago.md.
  */
+import { z } from 'zod';
 import { and, desc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/index';
 import { clientes, comprobantes, facturasSimuladas, movimientos, reglasCobros, usuarios, type Cliente, type Movimiento } from '../db/schema';
@@ -48,6 +49,7 @@ export type AjustesDeCierre = {
   cierre: ModoDeCierre;
   horaCierre: number;
   facturaGlobal: boolean;
+  enviarFactura: boolean;
   ultimoCierre: string | null;
   modoDesde: Date | null;
 };
@@ -58,6 +60,7 @@ export async function ajustesDeCierre(db: Db, clienteId: number): Promise<Ajuste
     cierre: fila?.cierre ?? 'apagado',
     horaCierre: fila?.horaCierre ?? 21,
     facturaGlobal: fila?.facturaGlobal ?? false,
+    enviarFactura: fila?.enviarFactura ?? false,
     ultimoCierre: fila?.ultimoCierre ?? null,
     modoDesde: fila?.modoDesde ?? null,
   };
@@ -69,7 +72,7 @@ export { CLAVE_EMISION_REAL, emisionRealHabilitada, habilitarEmisionReal };
 export async function guardarCierre(
   db: Db,
   clienteId: number,
-  ajustes: { cierre: ModoDeCierre; horaCierre: number; facturaGlobal: boolean },
+  ajustes: { cierre: ModoDeCierre; horaCierre: number; facturaGlobal: boolean; enviarFactura?: boolean },
   usuarioId: number | null,
 ) {
   if (!Number.isInteger(ajustes.horaCierre) || ajustes.horaCierre < 0 || ajustes.horaCierre > 23) throw new Error('La hora tiene que estar entre 0 y 23');
@@ -85,6 +88,7 @@ export async function guardarCierre(
     cierre: ajustes.cierre,
     horaCierre: ajustes.horaCierre,
     facturaGlobal: ajustes.facturaGlobal,
+    enviarFactura: ajustes.enviarFactura ?? antes.enviarFactura,
     ...(antes.cierre !== ajustes.cierre ? { modoDesde: new Date() } : {}),
     actualizado: new Date(),
   };
@@ -110,8 +114,18 @@ const importeDe = (m: Pick<Movimiento, 'bruto' | 'devuelto'>) => Math.round((Num
 const pesos = (n: number) => `$${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** La factura que se emitiría por estos cobros: C a consumidor final, con la fecha del cobro. */
-function datosDeFactura(cliente: Cliente, dia: string, cobros: Movimiento[]) {
+/**
+ * A quién mandarle la factura: al mail con el que pagó, si el cliente lo habilitó, es una factura por un solo cobro y el
+ * mail es válido. Las transferencias bancarias no traen quién pagó y la factura global junta a varios compradores.
+ */
+export function mailDelComprador(cobros: Movimiento[], enviarFactura: boolean): string | undefined {
+  const mail = cobros.length === 1 ? cobros[0]!.pagadorEmail?.trim() : undefined;
+  return enviarFactura && mail && z.email().safeParse(mail).success ? mail : undefined;
+}
+
+function datosDeFactura(cliente: Cliente, dia: string, cobros: Movimiento[], enviarFactura: boolean) {
   return {
+    receptorEmail: mailDelComprador(cobros, enviarFactura),
     clienteId: cliente.id,
     tipo: TIPO_CBTE.facturaC,
     fecha: aIso(dia),
@@ -126,9 +140,9 @@ function datosDeFactura(cliente: Cliente, dia: string, cobros: Movimiento[]) {
 }
 
 /** Crea el comprobante y vincula los cobros en un solo paso: si algo falla no queda una factura sin cobro. */
-async function facturar(db: Db, cliente: Cliente, dia: string, cobros: Movimiento[]) {
+async function facturar(db: Db, cliente: Cliente, dia: string, cobros: Movimiento[], enviarFactura: boolean) {
   await db.transaction(async (tx) => {
-    const c = await crearComprobante(tx as unknown as Db, datosDeFactura(cliente, dia, cobros), null, 'mercadopago');
+    const c = await crearComprobante(tx as unknown as Db, datosDeFactura(cliente, dia, cobros, enviarFactura), null, 'mercadopago');
     await tx
       .update(movimientos)
       .set({ comprobanteId: c.id, facturacionError: null, actualizado: new Date() })
@@ -138,7 +152,7 @@ async function facturar(db: Db, cliente: Cliente, dia: string, cobros: Movimient
 
 /** Lo mismo con los mismos controles, pero solo deja anotado qué se habría emitido: no crea ningún comprobante. */
 async function simular(db: Db, cliente: Cliente, dia: string, cobros: Movimiento[]) {
-  const datos = datosDeFactura(cliente, dia, cobros);
+  const datos = datosDeFactura(cliente, dia, cobros, false);
   await validarComprobante(db, datos);
   await db.transaction(async (tx) => {
     const [s] = await tx
@@ -239,7 +253,8 @@ async function cerrarCliente(
     for (const grupo of grupos) {
       try {
         if (real) {
-          await facturar(db, cliente, dia, grupo);
+          // En la factura global, aunque ese día haya un solo cobro, no se manda: es una factura del día, no de un comprador.
+          await facturar(db, cliente, dia, grupo, ajustes.enviarFactura && !ajustes.facturaGlobal);
           res.facturas++;
         } else {
           await simular(db, cliente, dia, grupo);

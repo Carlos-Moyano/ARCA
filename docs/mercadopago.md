@@ -123,6 +123,18 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 - No se hace nada con los contracargos (`charged_back`) más allá de tratarlos como devueltos: falta ver uno real.
 - Una nota de crédito rechazada por ARCA no se rehace sola.
 
+## Factura por mail al comprador
+
+- Opción por cliente (**Reglas de clasificación → Cierre diario → Mandar cada factura por mail al comprador**), apagada de entrada.
+  Con ella, cada factura emitida por el cierre sale en PDF, con el envío que ya existía para las facturas manuales
+  (`lib/facturacion/envio.ts`, reintentos y aviso de fallo incluidos).
+- El mail es el que Mercado Pago informa del pagador (`movimientos.pagadorEmail`). **Es el mail de la cuenta de quien pagó:** puede
+  no ser el del comprador real (p. ej. paga con la cuenta de un familiar). Por eso es opcional y la decide el contador con el cliente.
+- Solo en facturas de **un cobro**: no sale en la factura global (aunque ese día haya un solo cobro), ni en las transferencias
+  bancarias (no informan quién pagó), ni si el mail no es válido. Tampoco en simulación, porque no se emite nada.
+- La nota de crédito por una devolución va al mismo mail al que se mandó la factura.
+- Todo esto sigue detrás del seguro general: mientras la emisión real esté apagada no sale ninguna factura, ni mail.
+
 ## Retención de Ingresos Brutos como pista
 
 - La RG 9/2022 de la Comisión Arbitral (leída completa) solo crea el sistema SIRCUPA: **no trae las exclusiones**. Esas las

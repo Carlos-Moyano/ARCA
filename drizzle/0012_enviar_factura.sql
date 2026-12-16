@@ -1,0 +1,1 @@
+ALTER TABLE "reglas_cobros" ADD COLUMN "enviar_factura" boolean DEFAULT false NOT NULL;

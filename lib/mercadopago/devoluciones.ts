@@ -69,6 +69,8 @@ export async function emitirNotaDeCredito(db: Db, clienteId: number, movimientoI
         docNro: factura.docNro,
         receptorNombre: factura.receptorNombre ?? undefined,
         receptorDomicilio: factura.receptorDomicilio ?? undefined,
+        // Si la factura se le mandó al comprador, la nota de crédito también.
+        receptorEmail: factura.receptorEmail ?? undefined,
         condicionIvaReceptor: factura.condicionIvaReceptor,
         importe: pendiente.importe,
         descripcion: 'Devolución',

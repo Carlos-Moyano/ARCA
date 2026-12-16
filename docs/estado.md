@@ -88,7 +88,11 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 
 - `lib/mercadopago/devoluciones.ts` (migración `0011`): propone la nota de crédito de un cobro facturado y devuelto; la emite el
   contador. El seguro general vive ahora en `lib/mercadopago/seguro.ts`.
-- Sigue: envío de la factura al comprador (8).
+## Fase 3, punto 8: factura por mail al comprador
+
+- Opción `enviar_factura` por cliente (migración `0012`): el cierre guarda el mail del pagador en la factura y el envío existente
+  la manda. No en la factura global ni en transferencias bancarias. Con esto se cierra la Fase 3.
+- Sigue: Fase 4 según `docs/plan.md`; antes de encender la emisión real, auditoría de código.
 
 ## Cómo correr en local
 

@@ -85,6 +85,13 @@
       "when": 1797381330210,
       "tag": "0011_devoluciones",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797382234695,
+      "tag": "0012_enviar_factura",
+      "breakpoints": true
     }
   ]
 }
