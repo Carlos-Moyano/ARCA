@@ -80,7 +80,11 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 
 - `lib/mercadopago/cierre.ts`, enganchado al cron (migración `0009`). Apagado de entrada; el contador lo activa por cliente.
   Detalle en `docs/mercadopago.md`.
-- Sigue: simulación (6), devoluciones (7) y envío de la factura (8).
+## Fase 3, punto 6: simulación
+
+- Modo "simulación" del cierre (migración `0010`, tabla `facturas_simuladas`) y seguro general de emisión real, apagado:
+  hoy el cierre no puede emitir ninguna factura. Detalle en `docs/mercadopago.md`.
+- Sigue: devoluciones (7) y envío de la factura (8).
 
 ## Cómo correr en local
 

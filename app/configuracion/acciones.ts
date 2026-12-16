@@ -8,6 +8,7 @@ import { exigirUsuario } from '../../lib/web/sesion';
 import { generarClave, hashearClave } from '../../lib/auth';
 import { CLAVE_LIMITE_CF } from '../../lib/facturacion/nuevo-comprobante';
 import { registrar } from '../../lib/auditoria';
+import { habilitarEmisionReal } from '../../lib/mercadopago/cierre';
 import { enviadorDeMail } from '../../lib/mail';
 import { validarCuit } from '../../lib/cuit';
 import { CLAVE_CONFIG_CERTIFICADO, generarPedido, incorporarCertificado } from '../../lib/arca/certificado';
@@ -106,4 +107,11 @@ async function guardarCertificado(db: Awaited<ReturnType<typeof obtenerDb>>, val
     .insert(configuracion)
     .values({ clave: CLAVE_CONFIG_CERTIFICADO, valor })
     .onConflictDoUpdate({ target: configuracion.clave, set: { valor, actualizado: new Date() } });
+}
+
+export async function habilitarEmisionRealAccion(form: FormData) {
+  const u = await exigirUsuario(['contador']);
+  const habilitada = form.get('habilitada') === 'on';
+  await habilitarEmisionReal(await obtenerDb(), habilitada, u.id);
+  volver('ok', habilitada ? 'Emisión real desde los cobros habilitada.' : 'Emisión real desde los cobros deshabilitada: los clientes en "activo" solo simulan.');
 }

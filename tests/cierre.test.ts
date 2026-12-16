@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { crear, type Db } from '../lib/db/index';
-import { clientes, comprobantes, movimientos, reglasCobros, usuarios } from '../lib/db/schema';
+import { clientes, comprobantes, facturasSimuladas, movimientos, reglasCobros, usuarios } from '../lib/db/schema';
 import { crearCliente } from '../lib/clientes';
-import { ajustesDeCierre, cierreDiario, diasEntre, guardarCierre, horaDeArgentina, ultimoDiaParaFacturar } from '../lib/mercadopago/cierre';
+import {
+  ajustesDeCierre,
+  cierreDiario,
+  diasEntre,
+  emisionRealHabilitada,
+  guardarCierre,
+  habilitarEmisionReal,
+  horaDeArgentina,
+  ultimoDiaParaFacturar,
+} from '../lib/mercadopago/cierre';
 import type { Mail } from '../lib/mail';
 
 // 22:00 en Argentina del 14/12/2026.
@@ -63,6 +72,8 @@ describe('activar el cierre', () => {
   it('pide punto de venta, delegación verificada y una hora válida', async () => {
     const activo = { cierre: 'activo' as const, horaCierre: 21, facturaGlobal: false };
     await expect(guardarCierre(db, clienteId, { ...activo, horaCierre: 24 }, null)).rejects.toThrow('entre 0 y 23');
+    await expect(guardarCierre(db, clienteId, activo, null)).rejects.toThrow('no está habilitada');
+    await habilitarEmisionReal(db, true, null);
     await db.update(clientes).set({ delegacionEstado: 'pendiente' }).where(eq(clientes.id, clienteId));
     await expect(guardarCierre(db, clienteId, activo, null)).rejects.toThrow('delegación');
     await db.update(clientes).set({ delegacionEstado: 'ok', puntoVenta: null }).where(eq(clientes.id, clienteId));
@@ -76,8 +87,10 @@ describe('activar el cierre', () => {
 });
 
 describe('cierre diario', () => {
-  const activar = (extra: Partial<Parameters<typeof guardarCierre>[2]> = {}) =>
-    guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false, ...extra }, null);
+  const activar = async (extra: Partial<Parameters<typeof guardarCierre>[2]> = {}) => {
+    await habilitarEmisionReal(db, true, null);
+    await guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false, ...extra }, null);
+  };
 
   it('apagado no factura nada', async () => {
     await cobro('20261213', 1000);
@@ -187,5 +200,87 @@ describe('cierre diario', () => {
     expect((await fila(urgente.id)).escalado).not.toBeNull();
     expect((await fila(vencido.id)).escalado).not.toBeNull();
     expect((await fila(noVenta.id)).escalado).toBeNull();
+  });
+});
+
+describe('simulación del cierre', () => {
+  const modo = (cierre: 'simulacion' | 'activo' | 'apagado', extra: Partial<Parameters<typeof guardarCierre>[2]> = {}) =>
+    guardarCierre(db, clienteId, { cierre, horaCierre: 21, facturaGlobal: false, ...extra }, null);
+  const simuladas = () => db.select().from(facturasSimuladas);
+
+  it('el seguro general viene apagado y no deja pasar a activo', async () => {
+    expect(await emisionRealHabilitada(db)).toBe(false);
+    await expect(modo('activo')).rejects.toThrow('no está habilitada');
+    await modo('simulacion');
+    expect((await ajustesDeCierre(db, clienteId)).cierre).toBe('simulacion');
+    expect((await ajustesDeCierre(db, clienteId)).modoDesde).not.toBeNull();
+  });
+
+  it('anota lo que habría facturado y no emite nada, ni siquiera sin delegación', async () => {
+    await db.update(clientes).set({ delegacionEstado: 'pendiente' }).where(eq(clientes.id, clienteId));
+    await modo('simulacion');
+    const a = await cobro('20261213', 1500.5);
+    const sinConfirmar = await cobro('20261213', 700, { origen: 'regla' });
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ clientes: 1, facturas: 0, simuladas: 1, conProblemas: 0 });
+    expect(await facturas()).toEqual([]);
+    expect((await simuladas()).map((x) => [x.fecha, x.importe, x.cobros])).toEqual([['20261213', '1500.50', 1]]);
+    expect((await fila(a.id)).simuladaId).not.toBeNull();
+    expect((await fila(a.id)).comprobanteId).toBeNull();
+    expect((await fila(sinConfirmar.id)).simuladaId).toBeNull();
+
+    // Al otro día no repite lo ya simulado.
+    expect(await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000))).toMatchObject({ simuladas: 0 });
+    expect(await simuladas()).toHaveLength(1);
+  });
+
+  it('con factura global simula una por día', async () => {
+    await modo('simulacion', { facturaGlobal: true });
+    await cobro('20261213', 1000);
+    await cobro('20261213', 250.25);
+    await cobro('20261212', 300);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ simuladas: 2 });
+    expect((await simuladas()).map((x) => [x.fecha, x.importe, x.cobros]).sort()).toEqual([['20261212', '300.00', 1], ['20261213', '1250.25', 2]]);
+  });
+
+  it('aplica los mismos controles y avisa, marcando que es una simulación', async () => {
+    await modo('simulacion');
+    const vencido = await cobro('20261201', 1000);
+    const grande = await cobro('20261213', 20_000_000);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ simuladas: 0, conProblemas: 2 });
+    expect((await fila(vencido.id)).facturacionError).toContain('plazo');
+    expect((await fila(grande.id)).facturacionError).toContain('identificar');
+    expect(mails[0]!.texto).toContain('simulación: no se emitió nada');
+    expect(await simuladas()).toEqual([]);
+  });
+
+  it('respeta el orden de fechas también entre lo simulado', async () => {
+    await modo('simulacion');
+    await cobro('20261213', 600);
+    await cierreDiario(db, enviar, NOCHE);
+    const atras = await cobro('20261212', 500);
+    await db.update(reglasCobros).set({ ultimoCierre: null });
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ simuladas: 0, conProblemas: 1 });
+    expect((await fila(atras.id)).facturacionError).toContain('fecha anterior');
+  });
+
+  it('un cliente en "activo" con el seguro apagado solo simula', async () => {
+    await modo('simulacion');
+    await db.update(reglasCobros).set({ cierre: 'activo' });
+    await cobro('20261213', 1000);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ facturas: 0, simuladas: 1 });
+    expect(await facturas()).toEqual([]);
+  });
+
+  it('al habilitar y pasar a activo se emite lo que quedó simulado', async () => {
+    await modo('simulacion');
+    const a = await cobro('20261213', 1000);
+    await cierreDiario(db, enviar, NOCHE);
+    expect(await facturas()).toEqual([]);
+
+    await habilitarEmisionReal(db, true, null);
+    await modo('activo');
+    expect(await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000))).toMatchObject({ facturas: 1, simuladas: 0 });
+    expect((await facturas()).map((c) => [c.fecha, c.importe])).toEqual([['20261213', '1000.00']]);
+    expect((await fila(a.id)).comprobanteId).not.toBeNull();
   });
 });

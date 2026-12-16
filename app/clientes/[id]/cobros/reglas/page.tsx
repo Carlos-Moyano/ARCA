@@ -8,7 +8,7 @@ import { sugerenciasDeReglas } from '../../../../../lib/mercadopago/bandeja';
 import { MOTIVOS_DE_REMITENTE, reglasDe, remitentesDe } from '../../../../../lib/mercadopago/reglas';
 import { fechaLegible } from '../../../../../lib/facturacion/pdf';
 import { Aviso } from '../../../../componentes';
-import { ajustesDeCierre } from '../../../../../lib/mercadopago/cierre';
+import { ajustesDeCierre, emisionRealHabilitada } from '../../../../../lib/mercadopago/cierre';
 import { agregarRemitenteAccion, guardarAjustesAccion, guardarCierreAccion, quitarRemitenteAccion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +40,8 @@ export default async function Reglas({
   const remitentes = await remitentesDe(db, id);
   const sugerencias = await sugerenciasDeReglas(db, id);
   const cierre = await ajustesDeCierre(db, id);
+  const emisionReal = await emisionRealHabilitada(db);
+  const diasEnModo = cierre.modoDesde ? Math.floor((Date.now() - cierre.modoDesde.getTime()) / 86_400_000) : 0;
 
   return (
     <>
@@ -94,19 +96,28 @@ export default async function Reglas({
       <form action={guardarCierreAccion.bind(null, id)} className="tarjeta">
         <h2>Cierre diario</h2>
         <p className="suave">
-          Cada día, desde la hora elegida, se emite una factura C a consumidor final por cada cobro que el cliente confirmó
-          como venta, con la fecha del cobro y por el importe bruto. Lo que no se confirmó no se factura: se avisa al contador
-          cuando falta poco para que venza el plazo de ARCA (5 días para productos, 10 para servicios).
+          Cada día, desde la hora elegida, el cierre arma una factura C a consumidor final por cada cobro que el cliente
+          confirmó como venta, con la fecha del cobro y por el importe bruto. Lo que no se confirmó no se factura: se avisa al
+          contador cuando falta poco para que venza el plazo de ARCA (5 días para productos, 10 para servicios).
         </p>
         <p className="aviso info">
-          Emite facturas reales en ARCA a nombre del cliente. Conviene activarlo recién después de haber visto la bandeja
-          funcionando con ese cliente. Una factura emitida solo se anula con una nota de crédito.
+          <strong>Simulación:</strong> hace todo igual pero no emite nada; anota lo que habría facturado y se ve en Cobros.
+          Conviene tenerla un par de semanas con cada cliente antes de pasar a activo.
+          {cierre.cierre === 'simulacion' && ` Este cliente lleva ${diasEnModo} día(s) simulando.`}
         </p>
+        {!emisionReal && (
+          <p className="aviso info">
+            La emisión real está apagada para todo el estudio (Configuración): aunque se elija &ldquo;Activo&rdquo;, no se emite nada.
+          </p>
+        )}
         <label>
           Estado
           <select name="cierre" defaultValue={cierre.cierre}>
-            <option value="apagado">Apagado: no se factura nada solo</option>
-            <option value="activo">Activo</option>
+            <option value="apagado">Apagado: no hace nada</option>
+            <option value="simulacion">Simulación: anota lo que facturaría, sin emitir</option>
+            <option value="activo" disabled={!emisionReal}>
+              Activo: emite facturas reales{emisionReal ? '' : ' (no habilitado)'}
+            </option>
           </select>
         </label>
         <label>

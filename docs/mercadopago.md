@@ -70,8 +70,19 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
 
 ## Cierre diario
 
-- **Ver cobros → Reglas de clasificación → Cierre diario** (solo el contador). Viene **apagado**: no se factura nada solo.
-  Para activarlo hacen falta el punto de venta y la delegación verificada. Cada cambio queda en la auditoría.
+- **Ver cobros → Reglas de clasificación → Cierre diario** (solo el contador). Cada cliente tiene tres modos: **apagado** (de
+  entrada), **simulación** y **activo**. Cada cambio queda en la auditoría.
+- **Seguro general (Configuración → Emisión real desde los cobros):** viene **apagado**. Mientras esté apagado ningún cliente
+  puede pasar a "activo", y uno que ya estuviera en "activo" solo simula. Se enciende para todo el estudio cuando el
+  producto esté listo para facturar de verdad. Hoy no se emite ninguna factura desde los cobros.
+- **Simulación** (`lib/mercadopago/cierre.ts`): corre el mismo cierre, con los mismos controles (plazo de ARCA, orden de fechas,
+  importes que exigen identificar al comprador, avisos al contador, factura global), pero **no crea ningún comprobante ni
+  toca ARCA**. Solo anota en `facturas_simuladas` lo que habría emitido y marca los cobros (`simulada_id`) para no repetirlos.
+  Alcanza con tener el punto de venta: no exige la delegación. Se ve en **Ver cobros → Simulación del cierre** (lista por fecha
+  de factura con el total) y en cada cobro ("Simulado: se habría facturado"). Los mails del cierre dicen que es una
+  simulación. El plan sugiere dos semanas por cliente antes de pasar a activo. Al habilitar el seguro y pasar a activo, lo
+  simulado que no se facturó se emite de verdad con la fecha de su cobro, si el plazo de ARCA lo permite.
+- Para pasar un cliente a activo hacen falta el seguro habilitado, el punto de venta y la delegación verificada.
 - Activo, el cron (`lib/mercadopago/cierre.ts`) hace una vez por día y por cliente, desde la hora elegida (de entrada 21,
   hora de Argentina): una **factura C a consumidor final** por cada cobro que el cliente **confirmó** como venta, con la
   fecha del cobro, por el importe bruto menos lo devuelto y con el concepto del cliente. Lo que no se confirmó
@@ -94,7 +105,7 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
   vencer el plazo, o ya vencidos; cobros confirmados que no se pudieron facturar (plazo vencido, importe que exige identificar
   al comprador, etc.); facturas que ARCA rechazó. Si falta configurar el envío de mails, queda sin marcar y se avisa después.
 - Una factura rechazada no se rehace sola: el cobro sigue vinculado a ella y hay que resolverlo a mano.
-- Todavía no hay modo simulación (punto 6): conviene activarlo con un cliente a la vez y mirar el resultado el primer día.
+- Al pasar un cliente a activo conviene hacerlo de a uno y mirar el resultado el primer día.
 
 ## Retención de Ingresos Brutos como pista
 

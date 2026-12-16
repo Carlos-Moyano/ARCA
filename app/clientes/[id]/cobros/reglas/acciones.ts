@@ -70,11 +70,19 @@ export async function quitarRemitenteAccion(clienteId: number, remitenteId: numb
 
 export async function guardarCierreAccion(clienteId: number, datos: FormData) {
   const { db, u, volver } = await preparar(clienteId);
-  const cierre = datos.get("cierre") === "activo" ? "activo" : "apagado";
+  const modoElegido = String(datos.get("cierre"));
+  const cierre = modoElegido === "activo" || modoElegido === "simulacion" ? modoElegido : "apagado";
   await intentar(
     guardarCierre(db, clienteId, { cierre, horaCierre: Number(datos.get("hora")), facturaGlobal: datos.get("global") === "on" }, u.id),
     volver,
   );
   revalidatePath(`/clientes/${clienteId}/cobros`);
-  volver("ok", cierre === "activo" ? "Cierre diario activado: desde la hora elegida se factura lo que el cliente confirme." : "Cierre diario apagado: no se factura nada solo.");
+  volver(
+    "ok",
+    cierre === "activo"
+      ? "Cierre diario activado: desde la hora elegida se factura lo que el cliente confirme."
+      : cierre === "simulacion"
+        ? "Simulación activada: cada día se anota lo que se habría facturado, sin emitir nada."
+        : "Cierre diario apagado: no se factura nada solo.",
+  );
 }

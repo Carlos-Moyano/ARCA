@@ -1,14 +1,16 @@
 /**
  * Cierre diario: factura lo que el cliente confirmó como venta, con la fecha del cobro, y avisa al contador de lo que
- * no se pudo facturar o está por vencer. Solo corre para los clientes con el cierre activado. Ver docs/mercadopago.md.
+ * no se pudo facturar o está por vencer. Solo corre para los clientes con el cierre en simulación o activo.
+ * En simulación hace todo igual pero sin emitir nada: deja registrado qué habría facturado. Emitir de verdad exige
+ * además que el seguro general (CLAVE_EMISION_REAL) esté habilitado. Ver docs/mercadopago.md.
  */
 import { and, desc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/index';
-import { clientes, comprobantes, movimientos, reglasCobros, usuarios, type Cliente, type Movimiento } from '../db/schema';
+import { clientes, comprobantes, configuracion, facturasSimuladas, movimientos, reglasCobros, usuarios, type Cliente, type Movimiento } from '../db/schema';
 import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe';
 import { registrar } from '../auditoria';
 import { MAX_INTENTOS } from '../facturacion/emision';
-import { crearComprobante } from '../facturacion/nuevo-comprobante';
+import { crearComprobante, validarComprobante } from '../facturacion/nuevo-comprobante';
 import { fechaLegible } from '../facturacion/pdf';
 import type { EnviarMail } from '../mail';
 import { TIPOS_DE_VENTA_INICIALES } from './reglas';
@@ -39,7 +41,14 @@ export function horaDeArgentina(ahora: Date): number {
   return Number(h);
 }
 
-export type AjustesDeCierre = { cierre: 'apagado' | 'activo'; horaCierre: number; facturaGlobal: boolean; ultimoCierre: string | null };
+export type ModoDeCierre = 'apagado' | 'simulacion' | 'activo';
+export type AjustesDeCierre = {
+  cierre: ModoDeCierre;
+  horaCierre: number;
+  facturaGlobal: boolean;
+  ultimoCierre: string | null;
+  modoDesde: Date | null;
+};
 
 export async function ajustesDeCierre(db: Db, clienteId: number): Promise<AjustesDeCierre> {
   const [fila] = await db.select().from(reglasCobros).where(eq(reglasCobros.clienteId, clienteId));
@@ -48,25 +57,49 @@ export async function ajustesDeCierre(db: Db, clienteId: number): Promise<Ajuste
     horaCierre: fila?.horaCierre ?? 21,
     facturaGlobal: fila?.facturaGlobal ?? false,
     ultimoCierre: fila?.ultimoCierre ?? null,
+    modoDesde: fila?.modoDesde ?? null,
   };
 }
 
-/** Activa, cambia o apaga el cierre de un cliente. Para activarlo hace falta poder emitir. */
+/** Seguro general: mientras no se habilite, ningún cliente emite facturas reales desde sus cobros, aunque esté en "activo". */
+export const CLAVE_EMISION_REAL = 'cierre.emision_real';
+
+export async function emisionRealHabilitada(db: Db): Promise<boolean> {
+  const [fila] = await db.select().from(configuracion).where(eq(configuracion.clave, CLAVE_EMISION_REAL));
+  return fila?.valor === true;
+}
+
+export async function habilitarEmisionReal(db: Db, habilitada: boolean, usuarioId: number | null) {
+  await db
+    .insert(configuracion)
+    .values({ clave: CLAVE_EMISION_REAL, valor: habilitada })
+    .onConflictDoUpdate({ target: configuracion.clave, set: { valor: habilitada, actualizado: new Date() } });
+  await registrar(db, { usuarioId, accion: 'cierre.emision_real', entidad: 'configuracion', detalle: { habilitada } });
+}
+
+/** Cambia el modo del cierre de un cliente: apagado, simulación (no emite nada) o activo (emite, si el seguro general lo permite). */
 export async function guardarCierre(
   db: Db,
   clienteId: number,
-  ajustes: { cierre: 'apagado' | 'activo'; horaCierre: number; facturaGlobal: boolean },
+  ajustes: { cierre: ModoDeCierre; horaCierre: number; facturaGlobal: boolean },
   usuarioId: number | null,
 ) {
   if (!Number.isInteger(ajustes.horaCierre) || ajustes.horaCierre < 0 || ajustes.horaCierre > 23) throw new Error('La hora tiene que estar entre 0 y 23');
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
   if (!cliente) throw new Error('Cliente inexistente');
+  if (ajustes.cierre !== 'apagado' && !cliente.puntoVenta) throw new Error('El cliente no tiene punto de venta configurado');
   if (ajustes.cierre === 'activo') {
-    if (!cliente.puntoVenta) throw new Error('El cliente no tiene punto de venta configurado');
+    if (!(await emisionRealHabilitada(db))) throw new Error('La emisión real desde los cobros no está habilitada: en Configuración se habilita para todo el estudio');
     if (cliente.delegacionEstado !== 'ok') throw new Error('La delegación del cliente no está verificada');
   }
   const antes = await ajustesDeCierre(db, clienteId);
-  const valores = { cierre: ajustes.cierre, horaCierre: ajustes.horaCierre, facturaGlobal: ajustes.facturaGlobal, actualizado: new Date() };
+  const valores = {
+    cierre: ajustes.cierre,
+    horaCierre: ajustes.horaCierre,
+    facturaGlobal: ajustes.facturaGlobal,
+    ...(antes.cierre !== ajustes.cierre ? { modoDesde: new Date() } : {}),
+    actualizado: new Date(),
+  };
   await db
     .insert(reglasCobros)
     .values({ clienteId, tiposVenta: TIPOS_DE_VENTA_INICIALES, ...valores })
@@ -77,6 +110,8 @@ export async function guardarCierre(
 export interface ResumenCierre {
   clientes: number;
   facturas: number;
+  /** Facturas que se habrían emitido, en los clientes en simulación. */
+  simuladas: number;
   conProblemas: number;
   avisos: number;
 }
@@ -86,27 +121,26 @@ type Novedades = { lineas: string[]; marcar: number[] };
 const importeDe = (m: Pick<Movimiento, 'bruto' | 'devuelto'>) => Math.round((Number(m.bruto) - Number(m.devuelto)) * 100) / 100;
 const pesos = (n: number) => `$${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** La factura que se emitiría por estos cobros: C a consumidor final, con la fecha del cobro. */
+function datosDeFactura(cliente: Cliente, dia: string, cobros: Movimiento[]) {
+  return {
+    clienteId: cliente.id,
+    tipo: TIPO_CBTE.facturaC,
+    fecha: aIso(dia),
+    concepto: cliente.concepto,
+    docTipo: TIPO_DOC.consumidorFinal,
+    docNro: '0',
+    condicionIvaReceptor: CONDICION_IVA.consumidorFinal,
+    importe: Math.round(cobros.reduce((s, m) => s + importeDe(m), 0) * 100) / 100,
+    descripcion: 'Venta',
+    ...(cliente.concepto !== 1 ? { servicioDesde: aIso(dia), servicioHasta: aIso(dia), vencimientoPago: aIso(dia) } : {}),
+  };
+}
+
 /** Crea el comprobante y vincula los cobros en un solo paso: si algo falla no queda una factura sin cobro. */
 async function facturar(db: Db, cliente: Cliente, dia: string, cobros: Movimiento[]) {
-  const importe = Math.round(cobros.reduce((s, m) => s + importeDe(m), 0) * 100) / 100;
   await db.transaction(async (tx) => {
-    const c = await crearComprobante(
-      tx as unknown as Db,
-      {
-        clienteId: cliente.id,
-        tipo: TIPO_CBTE.facturaC,
-        fecha: aIso(dia),
-        concepto: cliente.concepto,
-        docTipo: TIPO_DOC.consumidorFinal,
-        docNro: '0',
-        condicionIvaReceptor: CONDICION_IVA.consumidorFinal,
-        importe,
-        descripcion: 'Venta',
-        ...(cliente.concepto !== 1 ? { servicioDesde: aIso(dia), servicioHasta: aIso(dia), vencimientoPago: aIso(dia) } : {}),
-      },
-      null,
-      'mercadopago',
-    );
+    const c = await crearComprobante(tx as unknown as Db, datosDeFactura(cliente, dia, cobros), null, 'mercadopago');
     await tx
       .update(movimientos)
       .set({ comprobanteId: c.id, facturacionError: null, actualizado: new Date() })
@@ -114,7 +148,30 @@ async function facturar(db: Db, cliente: Cliente, dia: string, cobros: Movimient
   });
 }
 
-async function cerrarCliente(db: Db, cliente: Cliente, ajustes: AjustesDeCierre, hoy: string, res: ResumenCierre): Promise<Novedades> {
+/** Lo mismo con los mismos controles, pero solo deja anotado qué se habría emitido: no crea ningún comprobante. */
+async function simular(db: Db, cliente: Cliente, dia: string, cobros: Movimiento[]) {
+  const datos = datosDeFactura(cliente, dia, cobros);
+  await validarComprobante(db, datos);
+  await db.transaction(async (tx) => {
+    const [s] = await tx
+      .insert(facturasSimuladas)
+      .values({ clienteId: cliente.id, fecha: dia, importe: datos.importe.toFixed(2), cobros: cobros.length })
+      .returning();
+    await tx
+      .update(movimientos)
+      .set({ simuladaId: s!.id, facturacionError: null, actualizado: new Date() })
+      .where(inArray(movimientos.id, cobros.map((m) => m.id)));
+  });
+}
+
+async function cerrarCliente(
+  db: Db,
+  cliente: Cliente,
+  ajustes: AjustesDeCierre,
+  hoy: string,
+  res: ResumenCierre,
+  real: boolean,
+): Promise<Novedades> {
   const nov: Novedades = { lineas: [], marcar: [] };
   const avisar = (m: Movimiento, texto: string) => {
     if (m.escalado) return;
@@ -122,7 +179,8 @@ async function cerrarCliente(db: Db, cliente: Cliente, ajustes: AjustesDeCierre,
     nov.marcar.push(m.id);
   };
 
-  if (!cliente.puntoVenta || cliente.delegacionEstado !== 'ok') {
+  // Para simular alcanza con el punto de venta; emitir de verdad pide además la delegación verificada.
+  if (!cliente.puntoVenta || (real && cliente.delegacionEstado !== 'ok')) {
     nov.lineas.push('No se pudo hacer el cierre: falta el punto de venta o la delegación no está verificada.');
     res.conProblemas++;
     return nov;
@@ -139,11 +197,13 @@ async function cerrarCliente(db: Db, cliente: Cliente, ajustes: AjustesDeCierre,
         eq(movimientos.origen, 'manual'),
         eq(movimientos.estadoMp, 'approved'),
         isNull(movimientos.comprobanteId),
+        // Lo ya simulado no se simula de nuevo; al pasar a activo, sí se emite.
+        ...(real ? [] : [isNull(movimientos.simuladaId)]),
       ),
     )
     .orderBy(movimientos.fecha);
   // ARCA no deja emitir con una fecha anterior a la del último comprobante del mismo tipo y punto de venta (error 10016).
-  const [ultimo] = await db
+  const [ultimoReal] = await db
     .select({ fecha: comprobantes.fecha })
     .from(comprobantes)
     .where(
@@ -156,6 +216,16 @@ async function cerrarCliente(db: Db, cliente: Cliente, ajustes: AjustesDeCierre,
     )
     .orderBy(desc(comprobantes.fecha))
     .limit(1);
+  // En simulación también cuenta lo simulado: así se ve lo que pasaría si de verdad se hubiera emitido.
+  const [ultimoSimulado] = real
+    ? []
+    : await db
+        .select({ fecha: facturasSimuladas.fecha })
+        .from(facturasSimuladas)
+        .where(eq(facturasSimuladas.clienteId, cliente.id))
+        .orderBy(desc(facturasSimuladas.fecha))
+        .limit(1);
+  const ultimo = [ultimoReal, ultimoSimulado].filter((x) => x !== undefined).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
   const alDia = new Map<string, Movimiento[]>();
   for (const m of porFacturar) {
     if (importeDe(m) <= 0) continue;
@@ -180,8 +250,13 @@ async function cerrarCliente(db: Db, cliente: Cliente, ajustes: AjustesDeCierre,
     const grupos = ajustes.facturaGlobal ? [cobros] : cobros.map((m) => [m]);
     for (const grupo of grupos) {
       try {
-        await facturar(db, cliente, dia, grupo);
-        res.facturas++;
+        if (real) {
+          await facturar(db, cliente, dia, grupo);
+          res.facturas++;
+        } else {
+          await simular(db, cliente, dia, grupo);
+          res.simuladas++;
+        }
       } catch (e) {
         const error = (e as Error).message;
         await db.update(movimientos).set({ facturacionError: error }).where(inArray(movimientos.id, grupo.map((m) => m.id)));
@@ -245,21 +320,24 @@ async function cerrarCliente(db: Db, cliente: Cliente, ajustes: AjustesDeCierre,
  * por contador con lo que hay que mirar. Si falta el envío de mails, lo avisado queda sin marcar y se vuelve a avisar.
  */
 export async function cierreDiario(db: Db, enviar: EnviarMail | null, ahora = new Date()): Promise<ResumenCierre> {
-  const resumen: ResumenCierre = { clientes: 0, facturas: 0, conProblemas: 0, avisos: 0 };
+  const resumen: ResumenCierre = { clientes: 0, facturas: 0, simuladas: 0, conProblemas: 0, avisos: 0 };
   const hoy = fechaArca(ahora);
   const hora = horaDeArgentina(ahora);
   const filas = await db
     .select({ cliente: clientes, ajustes: reglasCobros })
     .from(reglasCobros)
     .innerJoin(clientes, eq(clientes.id, reglasCobros.clienteId))
-    .where(and(eq(reglasCobros.cierre, 'activo'), eq(clientes.activo, true)));
+    .where(and(inArray(reglasCobros.cierre, ['simulacion', 'activo']), eq(clientes.activo, true)));
+  // Sin el seguro general, un cliente "activo" solo simula.
+  const emiteDeVerdad = filas.some((f) => f.ajustes.cierre === 'activo') && (await emisionRealHabilitada(db));
 
-  const novedades: { cliente: Cliente; nov: Novedades }[] = [];
+  const novedades: { cliente: Cliente; nov: Novedades; real: boolean }[] = [];
   for (const { cliente, ajustes } of filas) {
     if (ajustes.ultimoCierre === hoy || hora < ajustes.horaCierre) continue;
     try {
-      const nov = await cerrarCliente(db, cliente, ajustes, hoy, resumen);
-      if (nov.lineas.length) novedades.push({ cliente, nov });
+      const real = ajustes.cierre === 'activo' && emiteDeVerdad;
+      const nov = await cerrarCliente(db, cliente, ajustes, hoy, resumen, real);
+      if (nov.lineas.length) novedades.push({ cliente, nov, real });
       await db.update(reglasCobros).set({ ultimoCierre: hoy }).where(eq(reglasCobros.clienteId, cliente.id));
       resumen.clientes++;
     } catch (e) {
@@ -276,7 +354,7 @@ export async function cierreDiario(db: Db, enviar: EnviarMail | null, ahora = ne
   if (!contadores.length) return resumen;
   const texto = [
     `Cierre diario del ${fechaLegible(hoy)}: hay cobros para revisar.`,
-    ...novedades.map(({ cliente, nov }) => `${cliente.nombre}\n${nov.lineas.map((l) => `- ${l}`).join('\n')}`),
+    ...novedades.map(({ cliente, nov, real }) => `${cliente.nombre}${real ? '' : ' (simulación: no se emitió nada)'}\n${nov.lineas.map((l) => `- ${l}`).join('\n')}`),
     ...(process.env.RENDER_EXTERNAL_URL ? [`Ver la app: ${process.env.RENDER_EXTERNAL_URL}`] : []),
   ].join('\n\n');
   let enviados = 0;

@@ -5,7 +5,15 @@ import { limiteConsumidorFinal } from '../../lib/facturacion/nuevo-comprobante';
 import { configArca, certificadoGuardado } from '../../lib/arca/servicio';
 import { formatearCuit } from '../../lib/cuit';
 import { Aviso } from '../componentes';
-import { cargarCertificadoAccion, crearUsuarioAccion, generarPedidoAccion, guardarLimiteAccion, probarMailAccion } from './acciones';
+import {
+  cargarCertificadoAccion,
+  crearUsuarioAccion,
+  generarPedidoAccion,
+  guardarLimiteAccion,
+  habilitarEmisionRealAccion,
+  probarMailAccion,
+} from './acciones';
+import { emisionRealHabilitada } from '../../lib/mercadopago/cierre';
 import { enviadorDeMail } from '../../lib/mail';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +30,7 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
   const [arca, cert] = await Promise.all([configArca(db), certificadoGuardado(db)]);
   const pendiente = cert?.pendiente ?? (cert && !cert.certificadoPem ? cert : null);
   const sinSecreto = !process.env.APP_SECRET;
+  const emisionReal = await emisionRealHabilitada(db);
 
   return (
     <>
@@ -92,6 +101,24 @@ export default async function Configuracion({ searchParams }: { searchParams: Pr
             </form>
           </details>
         )}
+      </section>
+
+      <section className="tarjeta">
+        <h2>Emisión real desde los cobros de Mercado Pago</h2>
+        <p className="suave">
+          Seguro general del estudio. Mientras esté apagado, el cierre diario de ningún cliente emite facturas: aunque esté en
+          &ldquo;activo&rdquo;, solo simula y anota lo que habría facturado. Se enciende cuando el producto esté listo para
+          facturar de verdad; una factura emitida solo se anula con una nota de crédito.
+        </p>
+        <form action={habilitarEmisionRealAccion} className="fila">
+          <label>
+            <input type="checkbox" name="habilitada" defaultChecked={emisionReal} /> Permitir que el cierre diario emita facturas reales
+          </label>
+          <button type="submit">Guardar</button>
+        </form>
+        <p>
+          <span className={`etiqueta ${emisionReal ? 'alerta' : 'ok'}`}>{emisionReal ? 'Habilitada' : 'Apagada: no se emite nada'}</span>
+        </p>
       </section>
 
       <section className="tarjeta">

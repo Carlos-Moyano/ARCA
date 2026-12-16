@@ -200,6 +200,25 @@ export const conexionesMp = pgTable('conexiones_mp', {
 export type TipoCobro = 'qr' | 'point' | 'link' | 'transferencia' | 'cvu' | 'otro';
 export type EstadoMovimiento = 'pendiente' | 'venta' | 'no_venta';
 
+/** Lo que el cierre diario habría facturado en modo simulación. No se emite nada en ARCA. */
+export const facturasSimuladas = pgTable(
+  'facturas_simuladas',
+  {
+    id: serial('id').primaryKey(),
+    clienteId: integer('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    /** Fecha que llevaría la factura (la del cobro), AAAAMMDD. */
+    fecha: text('fecha').notNull(),
+    importe: numeric('importe', { precision: 14, scale: 2 }).notNull(),
+    cobros: integer('cobros').notNull(),
+    creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('facturas_simuladas_cliente').on(t.clienteId, t.fecha)],
+);
+
+export type FacturaSimulada = typeof facturasSimuladas.$inferSelect;
+
 /** Cada acreditación en el Mercado Pago de un cliente. */
 export const movimientos = pgTable(
   'movimientos',
@@ -228,6 +247,8 @@ export const movimientos = pgTable(
     origen: text('origen').$type<'regla' | 'manual'>().notNull().default('regla'),
     /** La factura emitida por este cobro. Varios cobros comparten una si el cliente factura una global por día. */
     comprobanteId: integer('comprobante_id').references(() => comprobantes.id),
+    /** La factura que el cierre habría emitido, en modo simulación. No existe en ARCA. */
+    simuladaId: integer('simulada_id').references(() => facturasSimuladas.id),
     /** Por qué el cierre diario no pudo facturarlo. */
     facturacionError: text('facturacion_error'),
     /** Cuándo se avisó al contador que hay que mirarlo. */
@@ -248,7 +269,9 @@ export const reglasCobros = pgTable('reglas_cobros', {
   /** Tipos de cobro que se proponen como venta. */
   tiposVenta: jsonb('tipos_venta').$type<TipoCobro[]>().notNull(),
   /** Cierre diario: apagado no factura nada; activo emite una factura por cada cobro confirmado. */
-  cierre: text('cierre').$type<'apagado' | 'activo'>().notNull().default('apagado'),
+  cierre: text('cierre').$type<'apagado' | 'simulacion' | 'activo'>().notNull().default('apagado'),
+  /** Desde cuándo está en el modo actual. */
+  modoDesde: timestamp('modo_desde', { withTimezone: true }),
   /** Hora de Argentina (0 a 23) desde la que se hace el cierre. */
   horaCierre: integer('hora_cierre').notNull().default(21),
   /** Una sola factura por día con el total de lo confirmado, en vez de una por cobro. */
