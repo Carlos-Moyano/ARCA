@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../db/index';
-import { clientes, comprobantes, configuracion } from '../db/schema';
+import { clientes, comprobantes, configuracion, type OrigenComprobante } from '../db/schema';
 import { CONDICION_IVA, TIPO_CBTE, TIPO_DOC, fechaArca } from '../arca/wsfe';
 import { registrar } from '../auditoria';
 import { validarCuit } from '../cuit';
@@ -63,7 +63,7 @@ export async function limiteConsumidorFinal(db: Db): Promise<number> {
 }
 
 /** Valida y encola un comprobante. La emisión la hace procesarCola(). */
-export async function crearComprobante(db: Db, datos: DatosComprobante, usuarioId: number | null) {
+export async function crearComprobante(db: Db, datos: DatosComprobante, usuarioId: number | null, origen: OrigenComprobante = 'manual') {
   const v = esquemaComprobante.parse(datos);
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, v.clienteId));
   if (!cliente) throw new Error('Cliente inexistente');
@@ -100,7 +100,7 @@ export async function crearComprobante(db: Db, datos: DatosComprobante, usuarioI
       servicioHasta: aArca(v.servicioHasta || undefined),
       vencimientoPago: aArca(v.vencimientoPago || undefined),
       asociadoId: v.asociadoId ?? null,
-      origen: 'manual',
+      origen,
       creadoPor: usuarioId,
     })
     .returning();

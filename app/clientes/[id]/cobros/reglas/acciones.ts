@@ -7,6 +7,7 @@ import { obtenerDb } from '../../../../../lib/db/index';
 import { clientes, type TipoCobro } from '../../../../../lib/db/schema';
 import { registrar } from '../../../../../lib/auditoria';
 import { exigirUsuario } from '../../../../../lib/web/sesion';
+import { guardarCierre } from '../../../../../lib/mercadopago/cierre';
 import { agregarRemitente, guardarAjustes, quitarRemitente, reaplicar } from '../../../../../lib/mercadopago/reglas';
 
 const TIPOS: TipoCobro[] = ['qr', 'point', 'link', 'transferencia', 'cvu', 'otro'];
@@ -65,4 +66,15 @@ export async function quitarRemitenteAccion(clienteId: number, remitenteId: numb
   const cambiados = await reaplicar(db, clienteId, cliente.cuit);
   revalidatePath(`/clientes/${clienteId}/cobros`);
   volver('ok', `Remitente quitado. ${cambiados} cobros cambiaron de clasificación.`);
+}
+
+export async function guardarCierreAccion(clienteId: number, datos: FormData) {
+  const { db, u, volver } = await preparar(clienteId);
+  const cierre = datos.get("cierre") === "activo" ? "activo" : "apagado";
+  await intentar(
+    guardarCierre(db, clienteId, { cierre, horaCierre: Number(datos.get("hora")), facturaGlobal: datos.get("global") === "on" }, u.id),
+    volver,
+  );
+  revalidatePath(`/clientes/${clienteId}/cobros`);
+  volver("ok", cierre === "activo" ? "Cierre diario activado: desde la hora elegida se factura lo que el cliente confirme." : "Cierre diario apagado: no se factura nada solo.");
 }

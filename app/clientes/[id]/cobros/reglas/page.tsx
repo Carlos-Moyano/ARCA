@@ -6,8 +6,10 @@ import { clientes, type TipoCobro } from '../../../../../lib/db/schema';
 import { exigirUsuario } from '../../../../../lib/web/sesion';
 import { sugerenciasDeReglas } from '../../../../../lib/mercadopago/bandeja';
 import { MOTIVOS_DE_REMITENTE, reglasDe, remitentesDe } from '../../../../../lib/mercadopago/reglas';
+import { fechaLegible } from '../../../../../lib/facturacion/pdf';
 import { Aviso } from '../../../../componentes';
-import { agregarRemitenteAccion, guardarAjustesAccion, quitarRemitenteAccion } from './acciones';
+import { ajustesDeCierre } from '../../../../../lib/mercadopago/cierre';
+import { agregarRemitenteAccion, guardarAjustesAccion, guardarCierreAccion, quitarRemitenteAccion } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +39,7 @@ export default async function Reglas({
   const reglas = await reglasDe(db, id);
   const remitentes = await remitentesDe(db, id);
   const sugerencias = await sugerenciasDeReglas(db, id);
+  const cierre = await ajustesDeCierre(db, id);
 
   return (
     <>
@@ -85,6 +88,35 @@ export default async function Reglas({
           <input name="montoMinimo" inputMode="decimal" defaultValue={reglas.montoMinimo ?? ''} />
         </label>
         <p className="suave">Los cobros por menos de este importe quedan como no venta.</p>
+        <button type="submit">Guardar</button>
+      </form>
+
+      <form action={guardarCierreAccion.bind(null, id)} className="tarjeta">
+        <h2>Cierre diario</h2>
+        <p className="suave">
+          Cada día, desde la hora elegida, se emite una factura C a consumidor final por cada cobro que el cliente confirmó
+          como venta, con la fecha del cobro y por el importe bruto. Lo que no se confirmó no se factura: se avisa al contador
+          cuando falta poco para que venza el plazo de ARCA (5 días para productos, 10 para servicios).
+        </p>
+        <p className="aviso info">
+          Emite facturas reales en ARCA a nombre del cliente. Conviene activarlo recién después de haber visto la bandeja
+          funcionando con ese cliente. Una factura emitida solo se anula con una nota de crédito.
+        </p>
+        <label>
+          Estado
+          <select name="cierre" defaultValue={cierre.cierre}>
+            <option value="apagado">Apagado: no se factura nada solo</option>
+            <option value="activo">Activo</option>
+          </select>
+        </label>
+        <label>
+          Hora de Argentina (0 a 23)
+          <input name="hora" type="number" min={0} max={23} defaultValue={cierre.horaCierre} />
+        </label>
+        <label style={{ display: "block" }}>
+          <input type="checkbox" name="global" defaultChecked={cierre.facturaGlobal} /> Una sola factura por día con el total, en vez de una por cobro
+        </label>
+        {cierre.ultimoCierre && <p className="suave">Último cierre: {fechaLegible(cierre.ultimoCierre)}.</p>}
         <button type="submit">Guardar</button>
       </form>
 

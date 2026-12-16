@@ -226,6 +226,12 @@ export const movimientos = pgTable(
     motivo: text('motivo'),
     /** Quién fijó la clasificación: las reglas del cliente (se rehace si cambian) o una persona (no se toca). */
     origen: text('origen').$type<'regla' | 'manual'>().notNull().default('regla'),
+    /** La factura emitida por este cobro. Varios cobros comparten una si el cliente factura una global por día. */
+    comprobanteId: integer('comprobante_id').references(() => comprobantes.id),
+    /** Por qué el cierre diario no pudo facturarlo. */
+    facturacionError: text('facturacion_error'),
+    /** Cuándo se avisó al contador que hay que mirarlo. */
+    escalado: timestamp('escalado', { withTimezone: true }),
     creado: timestamp('creado', { withTimezone: true }).notNull().defaultNow(),
     actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -241,6 +247,14 @@ export const reglasCobros = pgTable('reglas_cobros', {
   montoMinimo: numeric('monto_minimo', { precision: 14, scale: 2 }),
   /** Tipos de cobro que se proponen como venta. */
   tiposVenta: jsonb('tipos_venta').$type<TipoCobro[]>().notNull(),
+  /** Cierre diario: apagado no factura nada; activo emite una factura por cada cobro confirmado. */
+  cierre: text('cierre').$type<'apagado' | 'activo'>().notNull().default('apagado'),
+  /** Hora de Argentina (0 a 23) desde la que se hace el cierre. */
+  horaCierre: integer('hora_cierre').notNull().default(21),
+  /** Una sola factura por día con el total de lo confirmado, en vez de una por cobro. */
+  facturaGlobal: boolean('factura_global').notNull().default(false),
+  /** Último día (AAAAMMDD) en que se hizo el cierre. */
+  ultimoCierre: text('ultimo_cierre'),
   actualizado: timestamp('actualizado', { withTimezone: true }).notNull().defaultNow(),
 });
 

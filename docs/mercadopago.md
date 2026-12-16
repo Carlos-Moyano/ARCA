@@ -68,6 +68,26 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
   identifica: en las transferencias bancarias no dice quién mandó.
 - Todavía no factura nada ni avisa al cliente: eso es el cierre diario (punto 5). Tampoco hay recordatorios ni escalado al contador.
 
+## Cierre diario
+
+- **Ver cobros → Reglas de clasificación → Cierre diario** (solo el contador). Viene **apagado**: no se factura nada solo.
+  Para activarlo hacen falta el punto de venta y la delegación verificada. Cada cambio queda en la auditoría.
+- Activo, el cron (`lib/mercadopago/cierre.ts`) hace una vez por día y por cliente, desde la hora elegida (de entrada 21,
+  hora de Argentina): una **factura C a consumidor final** por cada cobro que el cliente **confirmó** como venta, con la
+  fecha del cobro, por el importe bruto menos lo devuelto y con el concepto del cliente. Lo que no se confirmó
+  (`origen` = regla) no se factura. Las facturas entran a la cola de emisión normal y salen en la misma pasada.
+- **Factura global:** si se tilda, una sola factura por día con el total de lo confirmado de ese día.
+- El comprobante queda vinculado al cobro (`movimientos.comprobante_id`; en **Ver cobros** se ve su estado y número), así que
+  un cobro nunca se factura dos veces. Un cobro devuelto del todo no se factura; uno devuelto en parte, por la diferencia.
+- No se manda la factura al comprador: eso es el punto 8.
+- **Plazo de fechado:** se puede emitir con la fecha del cobro hasta 5 días después para productos y 10 para servicios
+  (`PLAZO_DE_FECHADO`; **falta contrastarlo con la norma de ARCA**). Pasado ese plazo el cobro no se factura solo.
+- **Aviso al contador** (un mail por contador y por día, cada cosa una sola vez): cobros sin confirmar a 2 días o menos de
+  vencer el plazo, o ya vencidos; cobros confirmados que no se pudieron facturar (plazo vencido, importe que exige identificar
+  al comprador, etc.); facturas que ARCA rechazó. Si falta configurar el envío de mails, queda sin marcar y se avisa después.
+- Una factura rechazada no se rehace sola: el cobro sigue vinculado a ella y hay que resolverlo a mano.
+- Todavía no hay modo simulación (punto 6): conviene activarlo con un cliente a la vez y mirar el resultado el primer día.
+
 ## Retención de Ingresos Brutos como pista
 
 - La RG 9/2022 de la Comisión Arbitral (leída completa) solo crea el sistema SIRCUPA: **no trae las exclusiones**. Esas las

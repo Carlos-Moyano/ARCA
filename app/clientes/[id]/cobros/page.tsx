@@ -1,14 +1,14 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { obtenerDb } from '../../../../lib/db/index';
-import { clientes, movimientos, type Movimiento } from '../../../../lib/db/schema';
+import { clientes, comprobantes, movimientos, type Movimiento } from '../../../../lib/db/schema';
 import { exigirUsuario } from '../../../../lib/web/sesion';
 import { fechaArca } from '../../../../lib/arca/wsfe';
 import { fechaLegible, pesos } from '../../../../lib/facturacion/pdf';
 import { movimientosDe, retencionDe, totalesPorMes } from '../../../../lib/mercadopago/totales';
 import { MOTIVOS } from '../../../../lib/mercadopago/reglas';
-import { Aviso } from '../../../componentes';
+import { Aviso, EtiquetaComprobante } from '../../../componentes';
 import { actualizarCobrosAccion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +45,10 @@ export default async function Cobros({
   if (!cliente) notFound();
   const lista = await movimientosDe(db, id);
   const meses = totalesPorMes(lista);
+  const idsFactura = [...new Set(lista.flatMap((m) => (m.comprobanteId ? [m.comprobanteId] : [])))];
+  const facturas = new Map(
+    (idsFactura.length ? await db.select().from(comprobantes).where(inArray(comprobantes.id, idsFactura)) : []).map((c) => [c.id, c]),
+  );
 
   return (
     <>
@@ -128,6 +132,13 @@ export default async function Cobros({
                     <td className="num">{pesos(Number(m.bruto))}</td>
                     <td>
                       <Estado m={m} />
+                      {m.comprobanteId && facturas.get(m.comprobanteId) && (
+                        <div>
+                          <EtiquetaComprobante estado={facturas.get(m.comprobanteId)!.estado} />{' '}
+                          <span className="suave">Factura C {facturas.get(m.comprobanteId)!.numero ?? 'sin número'}</span>
+                        </div>
+                      )}
+                      {m.facturacionError && !m.comprobanteId && <div className="suave">Sin facturar: {m.facturacionError}</div>}
                     </td>
                   </tr>
                 ))}

@@ -76,7 +76,11 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 ## Fase 3, punto 4: bandeja del cliente
 
 - `lib/mercadopago/bandeja.ts` y pantalla `/clientes/[id]/bandeja` ("Cobros por confirmar"), también para el usuario cliente.
-- Sigue: cierre diario con la emisión (punto 5), simulación (6), devoluciones (7) y envío de la factura (8).
+## Fase 3, punto 5: cierre diario
+
+- `lib/mercadopago/cierre.ts`, enganchado al cron (migración `0009`). Apagado de entrada; el contador lo activa por cliente.
+  Detalle en `docs/mercadopago.md`.
+- Sigue: simulación (6), devoluciones (7) y envío de la factura (8).
 
 ## Cómo correr en local
 

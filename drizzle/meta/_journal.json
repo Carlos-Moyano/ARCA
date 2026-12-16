@@ -64,6 +64,13 @@
       "when": 1797377421460,
       "tag": "0008_reglas_de_cobros",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797379342641,
+      "tag": "0009_cierre_diario",
+      "breakpoints": true
     }
   ]
 }

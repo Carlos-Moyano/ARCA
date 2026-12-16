@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { crear, type Db } from '../lib/db/index';
+import { clientes, comprobantes, movimientos, reglasCobros, usuarios } from '../lib/db/schema';
+import { crearCliente } from '../lib/clientes';
+import { ajustesDeCierre, cierreDiario, diasEntre, guardarCierre, horaDeArgentina, ultimoDiaParaFacturar } from '../lib/mercadopago/cierre';
+import type { Mail } from '../lib/mail';
+
+// 22:00 en Argentina del 14/12/2026.
+const NOCHE = new Date('2026-12-15T01:00:00Z');
+const HOY = '20261214';
+
+let db: Db;
+let clienteId: number;
+let mails: Mail[];
+const enviar = async (m: Mail) => void mails.push(m);
+
+let n = 0;
+async function cobro(dia: string, bruto: number, extra: Partial<typeof movimientos.$inferInsert> = {}) {
+  n++;
+  const [m] = await db
+    .insert(movimientos)
+    .values({
+      clienteId,
+      mpId: `mp${n}`,
+      fecha: new Date(`${dia.slice(0, 4)}-${dia.slice(4, 6)}-${dia.slice(6, 8)}T15:00:00Z`),
+      tipo: 'qr',
+      bruto: bruto.toFixed(2),
+      comisiones: '0',
+      neto: bruto.toFixed(2),
+      devuelto: '0',
+      estadoMp: 'approved',
+      estado: 'venta',
+      origen: 'manual',
+      ...extra,
+    })
+    .returning();
+  return m!;
+}
+const facturas = () => db.select().from(comprobantes);
+const fila = async (id: number) => (await db.select().from(movimientos).where(eq(movimientos.id, id)))[0]!;
+
+beforeEach(async () => {
+  n = 0;
+  mails = [];
+  db = await crear('memory://');
+  clienteId = (await crearCliente(db, { cuit: '20-39861670-8', nombre: 'Cliente de prueba', puntoVenta: 2 }, null)).id;
+  await db.update(clientes).set({ delegacionEstado: 'ok' }).where(eq(clientes.id, clienteId));
+  await db.insert(usuarios).values({ email: 'contador@example.test', nombre: 'Contador', rol: 'contador', hashClave: 'x' });
+});
+
+describe('fechas del cierre', () => {
+  it('cuenta el plazo de ARCA y la hora de Argentina', () => {
+    expect(ultimoDiaParaFacturar('20261225', 1)).toBe('20261230');
+    expect(ultimoDiaParaFacturar('20261225', 2)).toBe('20270104');
+    expect(diasEntre('20261214', '20261217')).toBe(3);
+    expect(horaDeArgentina(NOCHE)).toBe(22);
+    expect(horaDeArgentina(new Date('2026-12-15T03:00:00Z'))).toBe(0);
+  });
+});
+
+describe('activar el cierre', () => {
+  it('pide punto de venta, delegación verificada y una hora válida', async () => {
+    const activo = { cierre: 'activo' as const, horaCierre: 21, facturaGlobal: false };
+    await expect(guardarCierre(db, clienteId, { ...activo, horaCierre: 24 }, null)).rejects.toThrow('entre 0 y 23');
+    await db.update(clientes).set({ delegacionEstado: 'pendiente' }).where(eq(clientes.id, clienteId));
+    await expect(guardarCierre(db, clienteId, activo, null)).rejects.toThrow('delegación');
+    await db.update(clientes).set({ delegacionEstado: 'ok', puntoVenta: null }).where(eq(clientes.id, clienteId));
+    await expect(guardarCierre(db, clienteId, activo, null)).rejects.toThrow('punto de venta');
+    await db.update(clientes).set({ puntoVenta: 2 }).where(eq(clientes.id, clienteId));
+    await guardarCierre(db, clienteId, activo, null);
+    expect(await ajustesDeCierre(db, clienteId)).toMatchObject({ cierre: 'activo', horaCierre: 21 });
+    await guardarCierre(db, clienteId, { ...activo, cierre: 'apagado' }, null);
+    expect((await ajustesDeCierre(db, clienteId)).cierre).toBe('apagado');
+  });
+});
+
+describe('cierre diario', () => {
+  const activar = (extra: Partial<Parameters<typeof guardarCierre>[2]> = {}) =>
+    guardarCierre(db, clienteId, { cierre: 'activo', horaCierre: 21, facturaGlobal: false, ...extra }, null);
+
+  it('apagado no factura nada', async () => {
+    await cobro('20261213', 1000);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ clientes: 0, facturas: 0 });
+    expect(await facturas()).toEqual([]);
+  });
+
+  it('factura cada cobro confirmado con la fecha del cobro, sin tocar lo demás', async () => {
+    await activar();
+    const venta = await cobro('20261213', 1500.5);
+    const sinConfirmar = await cobro('20261213', 700, { origen: 'regla' });
+    const noVenta = await cobro('20261213', 800, { estado: 'no_venta', motivo: 'prestamo' });
+    const devuelta = await cobro('20261213', 900, { estadoMp: 'refunded' });
+    const parcial = await cobro('20261212', 1000, { devuelto: '400.00' });
+
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ clientes: 1, facturas: 2, conProblemas: 0 });
+    const lista = await facturas();
+    expect(lista.map((c) => [c.fecha, c.importe, c.origen, c.estado, c.tipo, c.docTipo, c.concepto]).sort()).toEqual([
+      ['20261212', '600.00', 'mercadopago', 'pendiente', 11, 99, 2],
+      ['20261213', '1500.50', 'mercadopago', 'pendiente', 11, 99, 2],
+    ]);
+    // Concepto servicios: el período y el vencimiento son el día del cobro.
+    expect(lista.find((c) => c.fecha === '20261213')).toMatchObject({ servicioDesde: '20261213', servicioHasta: '20261213', vencimientoPago: '20261213' });
+    expect((await fila(venta.id)).comprobanteId).toBe(lista.find((c) => c.fecha === '20261213')!.id);
+    expect((await fila(parcial.id)).comprobanteId).not.toBeNull();
+    for (const m of [sinConfirmar, noVenta, devuelta]) expect((await fila(m.id)).comprobanteId).toBeNull();
+  });
+
+  it('no repite el mismo día ni vuelve a facturar lo ya facturado', async () => {
+    await activar();
+    await cobro('20261213', 1000);
+    await cierreDiario(db, enviar, NOCHE);
+    await cobro('20261214', 500);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ clientes: 0, facturas: 0 });
+    expect((await facturas()).length).toBe(1);
+    // Al otro día entra solo lo nuevo.
+    expect(await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000))).toMatchObject({ clientes: 1, facturas: 1 });
+    expect((await facturas()).length).toBe(2);
+  });
+
+  it('espera a la hora elegida', async () => {
+    await activar({ horaCierre: 23 });
+    await cobro('20261213', 1000);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ clientes: 0 });
+    expect(await cierreDiario(db, enviar, new Date('2026-12-15T02:30:00Z'))).toMatchObject({ clientes: 1, facturas: 1 });
+  });
+
+  it('con factura global hace una por día con el total', async () => {
+    await activar({ facturaGlobal: true });
+    const a = await cobro('20261213', 1000);
+    const b = await cobro('20261213', 250.25);
+    const c = await cobro('20261212', 300);
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ facturas: 2 });
+    const lista = await facturas();
+    expect(lista.map((x) => [x.fecha, x.importe]).sort()).toEqual([['20261212', '300.00'], ['20261213', '1250.25']]);
+    expect((await fila(a.id)).comprobanteId).toBe((await fila(b.id)).comprobanteId);
+    expect((await fila(c.id)).comprobanteId).not.toBe((await fila(a.id)).comprobanteId);
+  });
+
+  it('avisa al contador, una sola vez, de lo que no se puede facturar', async () => {
+    await activar();
+    const vencido = await cobro('20261201', 1000); // venció el 11/12
+    const grande = await cobro('20261213', 20_000_000); // pide identificar al comprador
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ facturas: 0, conProblemas: 2 });
+    expect(await facturas()).toEqual([]);
+    expect((await fila(vencido.id)).facturacionError).toContain('plazo');
+    expect((await fila(grande.id)).facturacionError).toContain('identificar');
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ para: 'contador@example.test' });
+    expect(mails[0]!.texto).toContain('Cliente de prueba');
+    expect(mails[0]!.texto).toContain('Venció el plazo');
+
+    // Al otro día se reintenta, pero ya no se avisa de nuevo.
+    await cierreDiario(db, enviar, new Date(NOCHE.getTime() + 86_400_000));
+    expect(mails).toHaveLength(1);
+  });
+
+  it('avisa de lo que sigue sin confirmar cuando falta poco, y si no hay mail lo deja para después', async () => {
+    await activar();
+    const urgente = await cobro('20261205', 1000, { origen: 'regla' }); // se puede fechar hasta el 15/12
+    await cobro('20261210', 500, { origen: 'regla' }); // todavía falta
+    const vencido = await cobro('20261201', 400, { origen: 'regla', estado: 'pendiente' });
+    const noVenta = await cobro('20261205', 300, { origen: 'regla', estado: 'no_venta', motivo: 'cuenta_propia' });
+
+    // Sin envío de mails no se marca nada.
+    expect(await cierreDiario(db, null, NOCHE)).toMatchObject({ avisos: 2 });
+    expect((await fila(urgente.id)).escalado).toBeNull();
+
+    // Al día siguiente, con los mails funcionando, se avisa.
+    await db.update(reglasCobros).set({ ultimoCierre: null });
+    expect(await cierreDiario(db, enviar, NOCHE)).toMatchObject({ avisos: 2 });
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.texto).toMatch(/1 cobro\(s\) sin confirmar por \$1\.000,00/);
+    expect(mails[0]!.texto).toMatch(/ya venció/);
+    expect((await fila(urgente.id)).escalado).not.toBeNull();
+    expect((await fila(vencido.id)).escalado).not.toBeNull();
+    expect((await fila(noVenta.id)).escalado).toBeNull();
+  });
+});
