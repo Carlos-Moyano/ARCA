@@ -1,0 +1,1 @@
+ALTER TABLE "clientes" ADD COLUMN "alta_monotributo" text;

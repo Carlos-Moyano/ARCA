@@ -40,6 +40,12 @@ export const esquemaCliente = z.object({
     .optional()
     .transform((v) => (v ? v.replace(/-/g, '') : null))
     .refine((v) => v === null || /^\d{8}$/.test(v), 'Fecha inválida'),
+  // El campo de mes del navegador manda AAAA-MM.
+  altaMonotributo: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.replace(/-/g, '') : null))
+    .refine((v) => v === null || /^\d{4}(0[1-9]|1[0-2])$/.test(v), 'Mes de alta inválido'),
   concepto: z.coerce.number().int().min(1).max(3).default(2),
   soloDesdeApp: z
     .string()

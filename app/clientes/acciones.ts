@@ -61,7 +61,7 @@ export async function completarDesdePadronAccion(id: number, cuit: string) {
   try {
     const p = await consultarPadron(config, cuit);
     const { clientes } = await import('../../lib/db/schema');
-    const { eq } = await import('drizzle-orm');
+    const { and, eq, isNull } = await import('drizzle-orm');
     await db
       .update(clientes)
       .set({
@@ -71,6 +71,13 @@ export async function completarDesdePadronAccion(id: number, cuit: string) {
         actividad: p.monotributo?.actividad ?? undefined,
       })
       .where(eq(clientes.id, id));
+    // El alta se completa solo si está vacía: una carga manual no se pisa.
+    if (p.monotributo?.alta) {
+      await db
+        .update(clientes)
+        .set({ altaMonotributo: p.monotributo.alta })
+        .where(and(eq(clientes.id, id), isNull(clientes.altaMonotributo)));
+    }
     if (!p.monotributo) volver(`/clientes/${id}`, 'error', 'Datos actualizados, pero el CUIT no figura como monotributista.');
   } catch (e) {
     if ((e as { digest?: string })?.digest?.startsWith('NEXT_REDIRECT')) throw e;
@@ -190,6 +197,7 @@ export async function crearDesdePadronAccion(form: FormData) {
         domicilio: p.domicilioFiscal ?? '',
         categoria: p.monotributo?.categoria ?? '',
         actividad: p.monotributo?.actividad ?? '',
+        altaMonotributo: p.monotributo?.alta,
       },
       u.id,
     );

@@ -14,6 +14,8 @@ export interface DatosContribuyente {
     descripcion: string;
     periodo: string;
     actividad?: string;
+    /** Mes (AAAAMM) del período del impuesto Monotributo: coincidió con el alta en el primer caso real, falta contrastarlo. */
+    alta?: string;
   };
   regimenGeneral: boolean;
   errores: string[];
@@ -25,6 +27,14 @@ export interface DatosContribuyente {
  * Consulta la constancia de inscripción de cualquier CUIT (web service ws_sr_constancia_inscripcion).
  * No requiere delegación del consultado: usa el certificado del representante.
  */
+/** El período más antiguo del impuesto Monotributo (el de la categoría, si ARCA lo indica); undefined si no hay uno válido. */
+export function altaDesdeImpuestos(impuestos: unknown, idImpuestoCategoria?: unknown): string | undefined {
+  const lista = (Array.isArray(impuestos) ? impuestos : impuestos ? [impuestos] : []) as any[];
+  const del = idImpuestoCategoria === undefined ? lista : lista.filter((i) => String(i.idImpuesto) === String(idImpuestoCategoria));
+  const periodos = (del.length ? del : lista).map((i) => String(i.periodo ?? '')).filter((p) => /^\d{4}(0[1-9]|1[0-2])$/.test(p));
+  return periodos.sort()[0];
+}
+
 export async function consultarPadron(config: ConfigArca, cuit: string): Promise<DatosContribuyente> {
   const ticket = await obtenerTicket(config, SERVICIOS.padron);
   const sobre =
@@ -62,6 +72,7 @@ export async function consultarPadron(config: ConfigArca, cuit: string): Promise
           descripcion: String(cat.descripcionCategoria ?? ''),
           periodo: String(cat.periodo ?? ''),
           actividad: act ? String(act.descripcionActividad ?? '') : undefined,
+          alta: altaDesdeImpuestos(mono?.impuesto, cat.idImpuesto),
         }
       : undefined,
     regimenGeneral: Boolean(p.datosRegimenGeneral),

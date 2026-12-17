@@ -64,6 +64,8 @@ export const clientes = pgTable('clientes', {
   alquileresAnuales: numeric('alquileres_anuales', { precision: 14, scale: 2 }),
   ingresosBrutos: text('ingresos_brutos'),
   inicioActividades: text('inicio_actividades'), // AAAAMMDD
+  /** Mes de alta en el monotributo (AAAAMM): define si ya hubo un semestre completo y si se anualiza. */
+  altaMonotributo: text('alta_monotributo'),
   /** Concepto por defecto de sus facturas: 1 productos, 2 servicios, 3 ambos. */
   concepto: integer('concepto').notNull().default(2),
   puntoVenta: integer('punto_venta'),

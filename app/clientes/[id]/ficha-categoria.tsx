@@ -6,7 +6,7 @@ const mesLegible = (aaaamm: string) => `${MESES[Number(aaaamm.slice(4, 6)) - 1]}
 
 /** Control de categoría: cuánto del tope va usado y qué viene en la próxima recategorización. */
 export function FichaCategoria({ ficha }: { ficha: Ficha }) {
-  const { actual, porcentaje, disponible, ritmo, superaEn, recategorizacion, corresponde, escala } = ficha;
+  const { actual, porcentaje, disponible, ritmo, superaEn, recategorizacion, corresponde, escala, alta } = ficha;
   const nivel = porcentaje === null ? 'ok' : porcentaje >= 90 ? 'error' : porcentaje >= 75 ? 'alerta' : 'ok';
 
   return (
@@ -38,10 +38,28 @@ export function FichaCategoria({ ficha }: { ficha: Ficha }) {
 
       <h2 style={{ marginTop: 20 }}>Recategorización de {mesLegible(recategorizacion.mes)}</h2>
       <p>
-        Vence el {fechaLegible(recategorizacion.limite)} y mira la facturación de {mesLegible(recategorizacion.desde)} a{' '}
-        {mesLegible(recategorizacion.hasta)}. Estimada: <strong>{pesos(ficha.ingresosEstimados)}</strong>.
+        Vence el {fechaLegible(recategorizacion.limite)} y mira la facturación de {mesLegible(alta.tipo === 'anualiza' ? alta.desde : recategorizacion.desde)} a{' '}
+        {mesLegible(recategorizacion.hasta)}. {alta.tipo === 'anualiza' ? 'Anualizada' : 'Estimada'}: <strong>{pesos(ficha.ingresosEstimados)}</strong>.
       </p>
-      {corresponde ? (
+      {alta.tipo === 'sinDato' && (
+        <p className="suave">
+          Sin mes de alta en el monotributo: se asume que actuó todo el período. Si se dio de alta hace menos de 12 meses, cargalo en «Editar datos
+          del cliente» (o con «Completar datos desde ARCA») para que se calcule como corresponde.
+        </p>
+      )}
+      {alta.tipo === 'anualiza' && (
+        <p>
+          Se dio de alta en {mesLegible(alta.desde)}: lleva <strong>{alta.meses} meses</strong> hasta {mesLegible(recategorizacion.hasta)}. ARCA anualiza:
+          lo facturado desde el alta ({pesos(ficha.ingresosAcumulados)}) ÷ {alta.meses} × 12. La energía eléctrica y los alquileres cargados se
+          prorratean igual. Es una estimación: incluye lo que se calcula que falta facturar hasta el cierre.
+        </p>
+      )}
+      {alta.tipo === 'sinSemestre' ? (
+        <p className="aviso info">
+          Se dio de alta en {mesLegible(alta.desde)} y todavía no completó un semestre calendario (enero a junio o julio a diciembre): en esta
+          recategorización <strong>mantiene su categoría inicial{actual ? ' (' + actual.categoria + ')' : ''}</strong>.
+        </p>
+      ) : corresponde ? (
         <p>
           Le correspondería la categoría <strong>{corresponde.categoria}</strong>, con una cuota de{' '}
           <strong>{pesos(ficha.cuotaEstimada!)}</strong> por mes
@@ -52,11 +70,14 @@ export function FichaCategoria({ ficha }: { ficha: Ficha }) {
       ) : (
         <p className="aviso error">Los valores superan los de la categoría K: quedaría excluido del monotributo.</p>
       )}
+      {ficha.excluyeAnualizado && (
+        <p className="aviso error">La proyección anual supera los valores de la categoría K: queda en la K hasta la próxima recategorización.</p>
+      )}
       <p className="suave">
         Estimación con los valores vigentes desde el {fechaLegible(escala.vigenteDesde)}, para{' '}
         {ficha.actividad === 'bienes' ? 'venta de productos' : 'servicios'}, sin adherentes ni impuestos provinciales. Solo
-        cuenta lo emitido desde la app o importado: si falta historial, da de menos. Con menos de 6 meses de actividad no
-        hay que recategorizarse.
+        cuenta lo emitido desde la app o importado: si falta historial, da de menos. Quien todavía no completó un semestre
+        calendario no se recategoriza; entre 6 y 11 meses se anualiza.
       </p>
     </section>
   );

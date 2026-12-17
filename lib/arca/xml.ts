@@ -18,6 +18,7 @@ const parser = new XMLParser({
   removeNSPrefix: true,
   parseTagValue: false, // CUIT, CAE y números de comprobante quedan como texto
   trimValues: true,
+  htmlEntities: true, // el padrón manda la Ñ como &#209;
   isArray: (nombre) => LISTAS.has(nombre),
 });
 

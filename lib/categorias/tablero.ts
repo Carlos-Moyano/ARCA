@@ -30,7 +30,8 @@ export function evaluarRiesgo(cliente: DatosFicha, porMes: FacturadoPorMes, fact
   const ficha = armarFicha(cliente, porMes, facturado12m, hoy);
   const { actual, corresponde, porcentaje, recategorizacion } = ficha;
   const topeK = escalaVigente(hoy).categorias.at(-1)!.ingresosBrutos;
-  const excluido = corresponde === null;
+  // Sin semestre completo no se recategoriza: que no haya categoría nueva no quiere decir que quede excluido.
+  const excluido = corresponde === null && !ficha.mantieneCategoria;
   const cercaExclusion = excluido || facturado12m >= CERCA_EXCLUSION * topeK;
 
   const salto = actual && corresponde ? CATEGORIAS.indexOf(corresponde.categoria) - CATEGORIAS.indexOf(actual.categoria) : 0;
@@ -47,6 +48,7 @@ export function evaluarRiesgo(cliente: DatosFicha, porMes: FacturadoPorMes, fact
     const incompleto = salto < 0 && primerMes! > recategorizacion.desde;
     motivos.push(`${salto > 0 ? 'Sube' : 'Baja'} a ${corresponde!.categoria}${incompleto ? ' (revisar historial)' : ''}`);
   }
+  if (ficha.excluyeAnualizado) motivos.push('La proyección anual lo deja en K');
   if (!actual) motivos.push('Falta la categoría');
 
   const rojo = excluido || (porcentaje !== null && porcentaje >= 90) || facturado12m >= 0.9 * topeK;

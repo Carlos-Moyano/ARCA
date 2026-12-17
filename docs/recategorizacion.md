@@ -78,6 +78,10 @@ Candidatos para la fecha de alta: el `periodo` del `impuesto` Monotributo (idImp
 - También saca condición de IVA, empleador, regímenes y caracterizaciones, y convierte AAAAMM a MM/AAAA.
 Coincide con los candidatos de arriba. La app tiene una vista solo para el contador, **Ver constancia de ARCA** en la ficha del cliente (`/clientes/[id]/constancia`), que muestra todo lo que devuelve ARCA y las fechas candidatas a alta. Falta confirmarlo con un cliente real: correr aquella app (que ya usa el certificado .p12) sobre un cliente cuya fecha de alta se conozca.
 
+**Primer caso real (16/12/2026, Navajas, categoría A, servicios):** Carlos lo dio de alta en mayo de 2026 y la constancia devolvió `202605` en el período del impuesto Monotributo (idImpuesto 20, estado AC), en el de la actividad y en el de la categoría. **El período del impuesto coincide con el alta real.** Como los tres valen igual en un cliente que nunca se recategorizó, este caso no permite distinguir cuál de los tres es la fuente: el de la categoría debería cambiar cuando se recategorice, el del impuesto y el de la actividad no tendrían por qué. Conviene confirmarlo con un cliente de más antigüedad antes de depender de la categoría. El campo `motivo` del impuesto vino como "INSCRIPCIÓN NO TRAMITADA EN AGENCIA" (no es un error: describe cómo se hizo la inscripción). La constancia trae el domicilio con la Ñ como `&#209;` (la app todavía no lo decodifica).
+
+**Caso de cálculo con ese cliente:** alta en mayo, así que el primer semestre completo es julio a diciembre y la primera recategorización es en febrero de 2027, con 8 meses (mayo a diciembre, mayo entero). Facturado hasta el 16/12: $14.934.240,55; anualizado = 14.934.240,55 ÷ 8 × 12 = **$22.401.360,83**, que cae en la categoría **C** (tope $24.670.494,31 de la escala vigente en la app) por ingresos, sin contar superficie, energía ni alquileres. Es un piso: diciembre está incompleto, y pasaría a D si lo facturado de mayo a diciembre superara unos $16,45 millones (unos $1,5 millones más). Cálculo hecho a mano, no por la app.
+
 Lo que la app guarda hoy: nombre, domicilio, categoría y actividad. Descarta los `periodo` y el estado del impuesto, que son justamente lo que podría servir (también `estadoImpuesto`/`motivo`, útiles para detectar bajas o exclusiones).
 
 ## 4. Afirmaciones recibidas y su estado
@@ -92,12 +96,17 @@ Lo que la app guarda hoy: nombre, domicilio, categoría y actividad. Descarta lo
 | De oficio con +20% / +30%, notificación en 10 días hábiles, apelación en 15 | Confirmada (RG 4309, arts. 23, 26 y 28) |
 | "El mes de alta cuenta entero sin importar el día" | Confirmada solo para el ejemplo de ARCA y confirmada por Carlos (alta en el período elegido = mes completo) |
 
-## 5. Lo que implicaría para la app (propuesta, sin implementar)
+## 5. Lo que hace la app (implementado el 16/12/2026)
 
-- Campo **`altaMonotributo`** (mes), manual y con relleno desde el padrón si lo trae.
-- **Ficha y tablero:** si el cliente no completó un semestre calendario hasta el cierre de la ventana, mostrar "mantiene su categoría inicial" y no calcular otra. Si tiene de 6 a 11 meses, mostrar la **proyección anualizada** (ingresos del alta al cierre ÷ meses × 12), rotulada como estimación. Desde 12 meses, la regla actual.
-- Con alta desconocida, usar el primer mes con facturas y marcarlo "revisar alta".
-- Mantener aparte el pronóstico de "cuándo supera el tope" (ritmo de los últimos 3 meses), que no es la cuenta de ARCA.
+- **Campo `clientes.alta_monotributo`** (mes AAAAMM, migración 0016). Se carga a mano en «Editar datos del cliente» (campo de mes) y se completa solo con «Completar datos desde ARCA» y al crear desde el padrón, **solo si está vacío** (nunca pisa una carga manual). El valor que propone el padrón es el período más antiguo del impuesto Monotributo.
+- **Ficha** (`armarFicha`, `situacionDeAlta` en `lib/categorias/ficha.ts`):
+  - sin alta cargada, o alta anterior al período evaluado: la regla de siempre (con un aviso si falta el alta);
+  - alta con **6 a 11 meses** hasta el cierre del semestre (mes de alta entero): **anualiza**: ingresos desde el alta ÷ meses × 12. La energía y los alquileres cargados se multiplican por 12 ÷ meses (criterio de Carlos); la superficie no. Si la proyección supera la K, queda en la **K** hasta la próxima recategorización;
+  - alta con **menos de 6 meses** (no completó un semestre calendario): **mantiene la categoría inicial**, no se calcula otra y no se la marca como excluida.
+- **Tablero:** el semáforo usa lo mismo; "Quedaría excluido" ya no sale para quien no completó un semestre.
+- Sigue aparte el pronóstico de "cuándo supera el tope" (ritmo de los últimos 3 meses), que no es la cuenta de ARCA.
+- **Pendiente de contrastar:** si el período del impuesto es el alta también en un cliente más antiguo (la madre de Carlos), y qué calcula el portal de ARCA en febrero de 2027 para un caso como Navajas (mayo 2026: se espera categoría C).
+- La Ñ y demás entidades (`&#209;`) de las respuestas de ARCA ahora se decodifican (`htmlEntities` en `lib/arca/xml.ts`).
 
 ## 6. Fuentes
 

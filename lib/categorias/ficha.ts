@@ -73,6 +73,34 @@ export function proximaRecategorizacion(hoy: string): Recategorizacion {
   return { mes, limite: `${mes}05`, desde: sumarMeses(hasta, -11), hasta };
 }
 
+/** Cantidad de meses entre dos meses AAAAMM, ambos inclusive (0 si el segundo es anterior al primero). */
+export function mesesEntre(desde: string, hasta: string): number {
+  const n = (Number(hasta.slice(0, 4)) - Number(desde.slice(0, 4))) * 12 + Number(hasta.slice(4, 6)) - Number(desde.slice(4, 6)) + 1;
+  return Math.max(n, 0);
+}
+
+/**
+ * Qué pasa con una recategorización según cuándo se dio de alta el cliente (mes AAAAMM; el mes de alta cuenta entero):
+ * - sinDato: no se cargó el alta; se asume que actuó todo el período evaluado.
+ * - completo: el alta es anterior al período evaluado o coincide con su primer mes.
+ * - anualiza: tiene de 6 a 11 meses hasta el cierre del semestre; se anualizan ingresos, energía y alquileres.
+ * - sinSemestre: todavía no completó un semestre calendario: mantiene la categoría inicial.
+ * Norma: Ley 24.977, Anexo art. 12; Decreto 1/2010, arts. 14 y 15 (ver docs/recategorizacion.md).
+ */
+export type SituacionDeAlta =
+  | { tipo: 'sinDato' }
+  | { tipo: 'completo' }
+  | { tipo: 'anualiza'; meses: number; desde: string }
+  | { tipo: 'sinSemestre'; meses: number; desde: string };
+
+export function situacionDeAlta(alta: string | null | undefined, rec: Recategorizacion): SituacionDeAlta {
+  if (!alta || !/^\d{6}$/.test(alta)) return { tipo: 'sinDato' };
+  if (alta <= rec.desde) return { tipo: 'completo' };
+  // El período evaluado termina siempre al cierre de un semestre (junio o diciembre): con 6 meses o más ya hubo uno completo.
+  const meses = mesesEntre(alta, rec.hasta);
+  return meses >= 6 ? { tipo: 'anualiza', meses, desde: alta } : { tipo: 'sinSemestre', meses, desde: alta };
+}
+
 export interface Parametros {
   ingresos: number;
   superficieM2: number | null;
@@ -99,6 +127,8 @@ export interface DatosFicha {
   energiaKwh: number | null;
   alquileresAnuales: string | null;
   concepto: number;
+  /** Mes de alta en el monotributo (AAAAMM). */
+  altaMonotributo?: string | null;
 }
 
 export function armarFicha(cliente: DatosFicha, porMes: FacturadoPorMes, facturado12m: number, hoy: string) {
@@ -106,16 +136,29 @@ export function armarFicha(cliente: DatosFicha, porMes: FacturadoPorMes, factura
   const actual = escala.categorias.find((c) => c.categoria === cliente.categoria) ?? null;
   const ritmo = ritmoMensual(porMes, hoy);
   const recategorizacion = proximaRecategorizacion(hoy);
-  let ingresosEstimados = 0;
-  for (let mes = recategorizacion.desde; mes <= recategorizacion.hasta; mes = sumarMeses(mes, 1)) {
-    ingresosEstimados += estimado(porMes, mes, hoy.slice(0, 6), ritmo);
+  const alta = situacionDeAlta(cliente.altaMonotributo, recategorizacion);
+  // Antes del alta no hay ingresos que contar: se suma desde el mes de alta.
+  const inicio = cliente.altaMonotributo && cliente.altaMonotributo > recategorizacion.desde ? cliente.altaMonotributo : recategorizacion.desde;
+  let ingresosAcumulados = 0;
+  for (let mes = inicio; mes <= recategorizacion.hasta; mes = sumarMeses(mes, 1)) {
+    ingresosAcumulados += estimado(porMes, mes, hoy.slice(0, 6), ritmo);
   }
-  const corresponde = categoriaQueCorresponde(escala, {
+  // Con 6 a 11 meses de actividad: total ÷ meses × 12; energía y alquileres se prorratean igual.
+  const factor = alta.tipo === 'anualiza' ? 12 / alta.meses : 1;
+  const ingresosEstimados = ingresosAcumulados * factor;
+  const alquileresCargados = cliente.alquileresAnuales === null ? null : Number(cliente.alquileresAnuales);
+  let corresponde: ParametrosCategoria | null = categoriaQueCorresponde(escala, {
     ingresos: ingresosEstimados,
     superficieM2: cliente.superficieM2,
-    energiaKwh: cliente.energiaKwh,
-    alquileres: cliente.alquileresAnuales === null ? null : Number(cliente.alquileresAnuales),
+    energiaKwh: cliente.energiaKwh === null ? null : cliente.energiaKwh * factor,
+    alquileres: alquileresCargados === null ? null : alquileresCargados * factor,
   });
+  // Si la proyección anual lo excluiría, queda en la K hasta la próxima recategorización (Decreto 1/2010, art. 15).
+  const excluyeAnualizado = alta.tipo === 'anualiza' && corresponde === null;
+  if (excluyeAnualizado) corresponde = escala.categorias.at(-1)!;
+  // Sin un semestre completo no se recategoriza: sigue en la categoría inicial.
+  const mantieneCategoria = alta.tipo === 'sinSemestre';
+  if (mantieneCategoria) corresponde = actual;
   // Con productos y servicios a la vez se estima como servicios, que es la cuota más alta.
   const actividad: TipoActividad = cliente.concepto === 1 ? 'bienes' : 'servicios';
 
@@ -128,6 +171,10 @@ export function armarFicha(cliente: DatosFicha, porMes: FacturadoPorMes, factura
     superaEn: actual && facturado12m <= actual.ingresosBrutos ? mesQueSuperaTope(porMes, actual.ingresosBrutos, hoy) : null,
     recategorizacion,
     ingresosEstimados,
+    ingresosAcumulados,
+    alta,
+    mantieneCategoria,
+    excluyeAnualizado,
     corresponde,
     actividad,
     cuotaActual: actual ? cuotaMensual(actual, actividad) : null,

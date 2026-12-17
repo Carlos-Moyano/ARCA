@@ -3,6 +3,8 @@ import type { Cliente } from '../../lib/db/schema';
 const aFechaInput = (aaaammdd: string | null | undefined) =>
   aaaammdd ? `${aaaammdd.slice(0, 4)}-${aaaammdd.slice(4, 6)}-${aaaammdd.slice(6, 8)}` : '';
 
+const aMesInput = (aaaamm: string | null | undefined) => (aaaamm ? `${aaaamm.slice(0, 4)}-${aaaamm.slice(4, 6)}` : '');
+
 /** Campos del formulario de alta y edición de clientes. */
 export function CamposCliente({ c }: { c?: Cliente }) {
   return (
@@ -58,6 +60,10 @@ export function CamposCliente({ c }: { c?: Cliente }) {
       <label>
         Inicio de actividades
         <input name="inicioActividades" type="date" defaultValue={aFechaInput(c?.inicioActividades)} />
+      </label>
+      <label>
+        Alta en el monotributo (mes)
+        <input name="altaMonotributo" type="month" defaultValue={aMesInput(c?.altaMonotributo)} />
       </label>
       <label>
         Email

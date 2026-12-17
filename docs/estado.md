@@ -171,6 +171,7 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
   no está en el alcance.
 - Estimación del MVP, dominio propio y demás en `docs/plan.md` (sección "Estimación del MVP" y tabla de decisiones).
 - **Constancia de ARCA (16/12/2026, sin desplegar):** vista solo para el contador, enlazada desde "Delegación en ARCA" de la ficha (`/clientes/[id]/constancia`). Consulta el padrón con el certificado de la app y muestra todo lo que trae (datos generales, categoría, actividades, impuestos con estado y período, régimen general) y las fechas que podrían ser el alta en el monotributo. No guarda nada; deja un registro en auditoría. Sirve para decidir de dónde sale la fecha de alta (ver `recategorizacion.md`).
+- **Alta en el monotributo y anualización (16/12/2026, sin desplegar):** campo `alta_monotributo` (migración 0016), la ficha y el tablero anualizan a quien lleva de 6 a 11 meses, mantienen la categoría a quien no completó un semestre y prorratean energía y alquileres. Detalle en `recategorizacion.md`, sección 5. Falta probarlo con un cliente de más antigüedad.
 
 ## Cómo correr en local
 
