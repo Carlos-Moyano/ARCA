@@ -118,6 +118,11 @@ export default async function DetalleCliente({
               </button>
             </form>
             <Link href={`/ayuda/delegacion?cliente=${id}`}>Instrucciones para el cliente</Link>
+            {usuario.rol === 'contador' && (
+              <Link href={`/clientes/${id}/constancia`} prefetch={false}>
+                Ver constancia de ARCA
+              </Link>
+            )}
           </div>
         </section>
       )}

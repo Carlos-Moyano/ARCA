@@ -8,6 +8,7 @@ _Actualizado: 16/12/2026._
 - `plan.md`: plan por fases y decisiones.
 - `fase-0.md`: pruebas de concepto y resultados (ARCA homologación y Mercado Pago).
 - `despliegue.md`: cómo se publicó (Supabase + Render) y cómo se carga el certificado.
+- `recategorizacion.md`: reglas de recategorización y anualización confirmadas en la norma (16/12/2026), con lo que sigue abierto.
 
 ## Decisiones tomadas
 
@@ -169,6 +170,7 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 - **Decisiones:** el rol `colaborador` se pospone; la app Android/iOS queda a largo plazo (primero web instalable); la autogestión abierta
   no está en el alcance.
 - Estimación del MVP, dominio propio y demás en `docs/plan.md` (sección "Estimación del MVP" y tabla de decisiones).
+- **Constancia de ARCA (16/12/2026, sin desplegar):** vista solo para el contador, enlazada desde "Delegación en ARCA" de la ficha (`/clientes/[id]/constancia`). Consulta el padrón con el certificado de la app y muestra todo lo que trae (datos generales, categoría, actividades, impuestos con estado y período, régimen general) y las fechas que podrían ser el alta en el monotributo. No guarda nada; deja un registro en auditoría. Sirve para decidir de dónde sale la fecha de alta (ver `recategorizacion.md`).
 
 ## Cómo correr en local
 
