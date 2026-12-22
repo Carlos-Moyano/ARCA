@@ -1,6 +1,6 @@
 # Estado del proyecto (para retomar en otra sesión)
 
-_Actualizado: 16/12/2026._
+_Actualizado: 22/12/2026._
 
 ## Documentos
 
@@ -170,8 +170,25 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 - **Decisiones:** el rol `colaborador` se pospone; la app Android/iOS queda a largo plazo (primero web instalable); la autogestión abierta
   no está en el alcance.
 - Estimación del MVP, dominio propio y demás en `docs/plan.md` (sección "Estimación del MVP" y tabla de decisiones).
-- **Constancia de ARCA (16/12/2026, sin desplegar):** vista solo para el contador, enlazada desde "Delegación en ARCA" de la ficha (`/clientes/[id]/constancia`). Consulta el padrón con el certificado de la app y muestra todo lo que trae (datos generales, categoría, actividades, impuestos con estado y período, régimen general) y las fechas que podrían ser el alta en el monotributo. No guarda nada; deja un registro en auditoría. Sirve para decidir de dónde sale la fecha de alta (ver `recategorizacion.md`).
-- **Alta en el monotributo y anualización (16/12/2026, sin desplegar):** campo `alta_monotributo` (migración 0016), la ficha y el tablero anualizan a quien lleva de 6 a 11 meses, mantienen la categoría a quien no completó un semestre y prorratean energía y alquileres. Detalle en `recategorizacion.md`, sección 5. Falta probarlo con un cliente de más antigüedad.
+- **Constancia de ARCA (16/12/2026, vista en Render):** vista solo para el contador, enlazada desde "Delegación en ARCA" de la ficha (`/clientes/[id]/constancia`). Consulta el padrón con el certificado de la app y muestra todo lo que trae (datos generales, categoría, actividades, impuestos con estado y período, régimen general) y las fechas que podrían ser el alta en el monotributo. No guarda nada; deja un registro en auditoría. Sirve para decidir de dónde sale la fecha de alta (ver `recategorizacion.md`).
+- **Alta en el monotributo y anualización (16/12/2026, subido; despliegue sin verificar):** campo `alta_monotributo` (migración 0016), la ficha y el tablero anualizan a quien lleva de 6 a 11 meses, mantienen la categoría a quien no completó un semestre y prorratean energía y alquileres. Detalle en `recategorizacion.md`, sección 5. Falta probarlo con un cliente de más antigüedad.
+
+## Mercado Pago reconectado y simulación en marcha (22/12/2026)
+
+- Navajas volvió a conectar Mercado Pago con su cuenta y la tarjeta muestra **Conectado**: queda probado el camino correcto (lo que más
+  arriba figura como "sin probar"). **Ver cobros** trajo los cobros.
+- El cierre diario de Navajas quedó en **Simulación** desde el 22/12/2026; las dos semanas se cumplen alrededor del 5/1/2027. No se emite
+  nada y la emisión real sigue apagada. Todavía no se miró ningún resultado de la simulación.
+- Mientras corre: revisar **Cobros por confirmar** (solo se simula lo confirmado como venta) y, al final, comparar lo simulado con lo que
+  Navajas haya facturado por fuera.
+
+## Prueba de Arcanum (17 al 22/12/2026)
+
+- Los web services de ARCA solo ven lo emitido por un punto de venta de web services; Mis Comprobantes no tiene web service.
+- Arcanum con Fisherboy, en local, entró al portal y exportó comprobantes. No se confirmó que incluyera lo de Comprobantes en línea y su
+  CSV no sirve para el importador de la app. **Queda en pausa:** los archivos se siguen bajando a mano desde ARCA.
+- El 22/12 se borraron los contenedores y volúmenes (incluida la base con la clave fiscal). Quedan las imágenes y las carpetas
+  `../arcanum-prueba` y `../fisherboy-prueba`. Falta cambiar esa clave fiscal en ARCA.
 
 ## Cómo correr en local
 
