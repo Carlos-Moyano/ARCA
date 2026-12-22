@@ -120,6 +120,13 @@
       "when": 1797471341485,
       "tag": "0016_alta_monotributo",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797982692884,
+      "tag": "0017_elite_doctor_octopus",
+      "breakpoints": true
     }
   ]
 }

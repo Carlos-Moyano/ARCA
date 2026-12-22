@@ -1,10 +1,11 @@
 /** Resumen semanal de la cartera, por mail a los contadores. */
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/index';
-import { configuracion, usuarios } from '../db/schema';
+import { conexionesMp, configuracion, usuarios } from '../db/schema';
 import { fechaArca } from '../arca/wsfe';
-import { fechaLegible } from '../facturacion/pdf';
+import { fechaLegible, pesos } from '../facturacion/pdf';
 import type { EnviarMail, Mail } from '../mail';
+import { cargarCruce } from '../mercadopago/cruce';
 import { esHoraDeEnviar } from './alertas';
 import { proximaRecategorizacion } from './ficha';
 import { cargarCartera, filtrar, ordenar } from './tablero';
@@ -24,7 +25,22 @@ function seccion(titulo: string, lineas: string[]): string[] {
   return lineas.length ? [`${titulo} (${lineas.length})\n${lineas.map((l) => `- ${l}`).join('\n')}`] : [];
 }
 
-export function armarResumen(cartera: Cartera, hoy: string, direccionApp?: string): Pick<Mail, 'asunto' | 'texto'> {
+/** Los clientes con Mercado Pago a los que les entró bastante más de lo que facturaron. */
+export async function brechasDeCartera(db: Db, cartera: Cartera, ahora = new Date()): Promise<string[]> {
+  const conectados = new Set((await db.select({ id: conexionesMp.clienteId }).from(conexionesMp)).map((c) => c.id));
+  const lineas: string[] = [];
+  for (const { cliente } of cartera) {
+    if (!conectados.has(cliente.id)) continue;
+    const { total, hayBrecha, subio } = await cargarCruce(db, cliente.id, ahora);
+    if (!hayBrecha) continue;
+    lineas.push(
+      `${cliente.nombre}: ${pesos(total!.sinFacturar)} más que lo facturado en ${total!.meses} mes(es) completo(s)${subio ? ', en aumento' : ''}`,
+    );
+  }
+  return lineas;
+}
+
+export function armarResumen(cartera: Cartera, hoy: string, direccionApp?: string, brechas: string[] = []): Pick<Mail, 'asunto' | 'texto'> {
   const filas = ordenar(cartera, 'riesgo');
   const conMotivos = (f: Cartera[number]) =>
     `${f.cliente.nombre} (categoría ${f.cliente.categoria ?? '-'}): ${f.riesgo.motivos.join(' · ')}`;
@@ -40,6 +56,7 @@ export function armarResumen(cartera: Cartera, hoy: string, direccionApp?: strin
       `Cambian de categoría (vence el ${fechaLegible(proximaRecategorizacion(hoy).limite)})`,
       filtrar(filas, 'recategorizan').map((f) => `${f.cliente.nombre}: ${f.cliente.categoria} → ${f.riesgo.nuevaCategoria}`),
     ),
+    ...seccion('Entró a Mercado Pago más de lo facturado', brechas),
     ...seccion('Falta subir el CSV de Mis Comprobantes', filtrar(filas, 'historial').map((f) => f.cliente.nombre)),
     ...seccion('Sin delegación verificada', filtrar(filas, 'delegacion').map((f) => f.cliente.nombre)),
     ...seccion(
@@ -87,7 +104,7 @@ export async function resumenDeLaSemana(db: Db, enviar: EnviarMail, ahora = new 
 
   const cartera = await cargarCartera(db, hoy);
   if (!cartera.length) return null;
-  const mail = armarResumen(cartera, hoy, process.env.RENDER_EXTERNAL_URL);
+  const mail = armarResumen(cartera, hoy, process.env.RENDER_EXTERNAL_URL, await brechasDeCartera(db, cartera, ahora));
   const resultado = { enviados: 0, fallidos: 0 };
   const enviados = [...marca.enviados];
   for (const para of faltan) {

@@ -155,6 +155,8 @@ El objetivo es **despejar los riesgos técnicos antes de construir nada grande**
 
 ### Estimación del MVP (16/12/2026)
 
+**Reemplazada el 22/12/2026** (ver "Cambio de rumbo" más abajo). Se deja como registro:
+
 MVP = un cliente real factura su día con la bandeja (entregable de la Fase 3). El código de la Fase 3 está completo; lo que falta es validación y requisitos de afuera:
 
 - Reconectar Mercado Pago del cliente piloto y ver cobros reales por QR, Point y link, y una devolución real.
@@ -163,6 +165,19 @@ MVP = un cliente real factura su día con la bandeja (entregable de la Fase 3). 
 - Revisar con Carlos el semáforo del tablero, el período de recategorización y los topes de `lib/categorias/escalas.ts`.
 
 Estimación orientativa: **3 a 5 semanas** hasta un cliente facturando con la bandeja, casi todo de espera (simulación y trámite legal). El cruce "acreditado vs. facturado" (Fase 4, punto 1) suma 1 o 2 semanas de desarrollo y puede ir en paralelo; el rediseño del frontend para clientes, aparte.
+
+### Cambio de rumbo (22/12/2026)
+
+El cliente piloto no factura desde Mercado Pago, así que **no se sigue invirtiendo en facturar desde los cobros**. La bandeja, el
+cierre diario, la emisión y las devoluciones quedan en el código, apagados; no se hacen los webhooks ni la validación con cobros
+reales para emitir.
+
+- **Mercado Pago pasa a usarse para controlar:** el punto 1 de la Fase 4 (acreditado vs. facturado) se adelantó y está programado.
+- **MVP nuevo (propuesto):** el contador ve, por cliente y por mes, lo cobrado contra lo facturado con datos reales, y el control
+  de categoría llega probado a la recategorización de febrero de 2027 (hasta el 5/2).
+- **Sigue:** probar el cruce con el cliente piloto; después, los puntos 3 (exportación para la Liquidación Impositiva Mensual) y 2
+  (carpeta de respaldo) de la Fase 4.
+- La parte legal (Ley 25.326 y autorización firmada para leer su cuenta) sigue haciendo falta: los cobros guardan datos de pagadores.
 
 ## 4. Seguridad y cumplimiento (transversal, desde la Fase 1)
 

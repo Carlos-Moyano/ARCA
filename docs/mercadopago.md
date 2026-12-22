@@ -74,6 +74,24 @@ La dirección de la app la toma de Render (`RENDER_EXTERNAL_URL`). Si se usa un 
   identifica: en las transferencias bancarias no dice quién mandó.
 - Todavía no factura nada ni avisa al cliente: eso es el cierre diario (punto 5). Tampoco hay recordatorios ni escalado al contador.
 
+## Acreditado vs. facturado
+
+**Ficha del cliente → Acreditado vs. facturado** (contador y colaborador). Desde el 22/12/2026 es el uso principal de los cobros:
+sirve aunque el cliente facture por fuera y no emite nada.
+
+- Por mes (el actual y los 12 anteriores): ventas cobradas con QR, Point y link, ventas por transferencia y otros medios, lo
+  facturado (facturas menos notas de crédito), la diferencia y lo que está a confirmar. Los cálculos están en `lib/mercadopago/cruce.ts`.
+- **Traer el último año de Mercado Pago** importa de a 30 días los últimos 364 (la API no busca rangos de un año o más; se supone
+  que tampoco entrega pagos anteriores a 12 meses). Se puede repetir sin duplicar. Los cobros que ya no se podrían facturar con su
+  fecha entran marcados como avisados, para que el cierre no mande avisos por ellos.
+- Las transferencias quedan a confirmar y no cuentan como venta hasta que se marquen en **Cobros por confirmar** (muestra de a 200).
+- **Solo se comparan meses completos:** cobros desde el primer día (`conexiones_mp.cubierto_desde`, migración `0017`) y CSV de Mis
+  Comprobantes bajado después de terminado el mes (salvo "solo desde esta app"). Se supone que el CSV cubre los últimos 12 meses.
+- **Marca de diferencia (criterio propuesto, a revisar):** en el total de meses completos, lo sin facturar supera el 10% de las
+  ventas cobradas. Se avisa en la pantalla y en el resumen semanal; "en aumento" es que el último mes completo quedó peor que el anterior.
+- No ve efectivo ni bancos: facturar más de lo que entró es normal.
+- Sin probar con datos reales: cuánto historial entrega Mercado Pago con el permiso de un cliente.
+
 ## Cierre diario
 
 - **Ver cobros → Reglas de clasificación → Cierre diario** (solo el contador). Cada cliente tiene tres modos: **apagado** (de

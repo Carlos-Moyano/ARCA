@@ -66,6 +66,7 @@ export default async function Cobros({
       <div className="fila" style={{ justifyContent: 'space-between' }}>
         <h1>Cobros de Mercado Pago</h1>
         <div className="fila">
+          <Link href={`/clientes/${id}/cruce`}>Acreditado vs. facturado</Link>
           {usuario.rol === 'contador' && <Link href={`/clientes/${id}/cobros/reglas`}>Reglas de clasificación</Link>}
           <form action={actualizarCobrosAccion.bind(null, id)}>
             <button type="submit" className="secundario">

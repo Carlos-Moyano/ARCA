@@ -225,6 +225,8 @@ export const conexionesMp = pgTable('conexiones_mp', {
   conectado: timestamp('conectado', { withTimezone: true }).notNull().defaultNow(),
   /** Hasta cuándo se importaron sus movimientos. */
   importado: timestamp('importado', { withTimezone: true }),
+  /** Desde cuándo están todos sus movimientos: antes de esa fecha, un mes puede estar incompleto. */
+  cubiertoDesde: timestamp('cubierto_desde', { withTimezone: true }),
 });
 
 /** cvu: recibido desde un banco u otra billetera; Mercado Pago no informa quién lo mandó. */

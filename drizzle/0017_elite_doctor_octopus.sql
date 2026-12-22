@@ -1,0 +1,1 @@
+ALTER TABLE "conexiones_mp" ADD COLUMN "cubierto_desde" timestamp with time zone;

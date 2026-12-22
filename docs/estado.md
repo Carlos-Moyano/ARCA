@@ -182,6 +182,15 @@ Con esto la Fase 2 está completa. Sigue en el plan: publicar lo pendiente de la
 - Mientras corre: revisar **Cobros por confirmar** (solo se simula lo confirmado como venta) y, al final, comparar lo simulado con lo que
   Navajas haya facturado por fuera.
 
+## Cambio de rumbo: acreditado vs. facturado (22/12/2026, sin desplegar)
+
+- El cliente piloto no factura desde Mercado Pago: se deja de avanzar con la emisión desde los cobros (ver `plan.md`, "Cambio de
+  rumbo"). Lo anotado arriba sobre la simulación de dos semanas ya no es un pendiente; conviene dejar su cierre en **Apagado**.
+- Programado el cruce por mes (`/clientes/[id]/cruce`, `mercadopago.md`), la importación del último año y la línea en el resumen
+  semanal. Migración `0017`. Visto en local con datos inventados; **sin probar con datos reales**.
+- De paso: la búsqueda de pagos ahora avanza por lo que Mercado Pago devuelve, para no saltear cobros si las páginas vienen más
+  chicas que lo pedido.
+
 ## Prueba de Arcanum (17 al 22/12/2026)
 
 - Los web services de ARCA solo ven lo emitido por un punto de venta de web services; Mis Comprobantes no tiene web service.

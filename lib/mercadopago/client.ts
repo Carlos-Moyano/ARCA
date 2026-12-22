@@ -27,7 +27,8 @@ export class MercadoPago {
   ): Promise<any[]> {
     const resultados: any[] = [];
     const limite = 100;
-    for (let offset = 0; offset < maximo; offset += limite) {
+    // Se avanza por lo que llegó y no por lo pedido: si Mercado Pago devuelve páginas más chicas, no se saltea nada.
+    for (let offset = 0; offset < maximo; ) {
       const params = new URLSearchParams({
         sort: 'date_created',
         criteria: 'desc',
@@ -42,7 +43,8 @@ export class MercadoPago {
         { headers: this.headers },
       );
       resultados.push(...pagina.results);
-      if (offset + limite >= pagina.paging.total || pagina.results.length === 0) break;
+      offset += pagina.results.length;
+      if (offset >= pagina.paging.total || pagina.results.length === 0) break;
     }
     return resultados;
   }

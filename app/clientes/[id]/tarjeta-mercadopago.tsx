@@ -51,6 +51,7 @@ export function TarjetaMercadoPago({ clienteId, conexion, estudio, sinConfirmar 
             Cobros por confirmar{sinConfirmar > 0 ? ` (${sinConfirmar})` : ""}
           </Link>
           {estudio && <Link href={`/clientes/${clienteId}/cobros`}>Ver cobros</Link>}
+          {estudio && <Link href={`/clientes/${clienteId}/cruce`}>Acreditado vs. facturado</Link>}
           {estudio && conectada && <Link href={`/clientes/${clienteId}/mercadopago`}>Probar lectura de movimientos</Link>}
           {estudio && conexion && !cuentaVerificada(conexion) && (
             <form action={confirmarCuentaMpAccion.bind(null, clienteId)}>
